@@ -96,7 +96,7 @@ export class SupabaseSync {
           if (!r.ok) {
             const body = (await r.text()).slice(0, 200);
             if (/42501|permission denied/i.test(body)) this.migrationHint = 'Droits manquants : exécute supabase/migrations/005_grants.sql dans Supabase.';
-            else if (/PGRST204|column/i.test(body)) this.migrationHint = 'Colonnes manquantes dans Supabase : exécute supabase/migrations/002_progression_twitch.sql.';
+            else if (/PGRST204|column/i.test(body)) this.migrationHint = 'Colonnes manquantes dans Supabase : exécute supabase/migrations/mise_a_jour_complete.sql.';
             throw new Error(`${t} : HTTP ${r.status} ${body}`);
           }
           // ne retirer que si la ligne n'a pas été remodifiée entre-temps
