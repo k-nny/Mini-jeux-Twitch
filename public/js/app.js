@@ -1,5 +1,5 @@
 import { h, esc, toast, errToast, modal, copyField, setTitle, fmtDate } from './ui.js';
-import { connect, on, request, session, setSecret, whenReady, leave, apiUrl } from './net.js';
+import { connect, on, request, session, setSecret, whenReady, leave, apiUrl, useToken } from './net.js';
 import { roomPage, obsPage } from './room.js';
 import { showTutorial, streamerGuide } from './tutorial.js';
 import { personnagePage } from './progress.js';
@@ -362,5 +362,12 @@ async function loadGames() {
   GAMES = await loadGames();
   clearTimeout(slow);
   connect();
+  // retour de la connexion Twitch : on récupère la session du compte avec le code à usage unique
+  const lq = new URLSearchParams(location.search);
+  if (lq.get('login')) {
+    await whenReady();
+    try { const r = await request('account.claim', { code: lq.get('login') }); lq.delete('login'); useToken(r.token, location.pathname + (lq.toString() ? '?' + lq : '')); return; }
+    catch (e) { toast(e.message, true); history.replaceState({}, '', location.pathname); }
+  }
   route();
 })();

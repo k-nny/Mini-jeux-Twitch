@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 
 type Fetcher = (url: string, init?: any) => Promise<{ ok: boolean; status: number; json(): Promise<any>; text(): Promise<string> }>;
 export interface TwitchAuth { access: string; refresh: string; expiresAt: number; scopes: string[]; userId: string; login: string; display: string; }
-export interface AuthState { mode: 'streamer' | 'viewer' | 'bot'; who: string; back: string; exp: number; }
+export interface AuthState { mode: 'streamer' | 'viewer' | 'bot' | 'login'; who: string; back: string; exp: number; }
 
 export const STREAMER_SCOPES = ['user:write:chat', 'channel:read:subscriptions', 'channel:read:vips', 'moderation:read', 'channel:bot'];
 // Compte bot de la plateforme (« Brouhaha ») : autorise une fois l'application à écrire en tant que bot.

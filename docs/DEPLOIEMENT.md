@@ -103,7 +103,7 @@ Elle permet d’**écrire dans le chat** (annonces des parties et des gagnants),
    Une seule application et un seul bot suffisent pour **tous** les streamers. Chacun clique simplement sur « Connecter mon compte Twitch », sinon le bot ne peut pas écrire chez lui ; à défaut, il tape `/mod BrouhahaBot` dans son chat. Si le bot ne peut pas écrire, le message part automatiquement depuis le compte du streamer.
 6. Sur le site : **Tableau de bord → Connecter mon compte Twitch**, puis **Envoyer un message de test**.
 
-Si ta base Supabase a été créée avant cette version, exécute aussi une fois les fichiers de `supabase/migrations/` (002 puis 003) dans le **SQL Editor**. Sinon, `/api/status` affiche un message qui le rappelle.
+Si ta base Supabase a été créée avant cette version, exécute aussi une fois les fichiers de `supabase/migrations/` (002, 003 puis 004) dans le **SQL Editor**. Sur une base neuve créée avec `schema.sql`, c’est inutile. Sinon, `/api/status` affiche un message qui le rappelle.
 
 ## Étape 5 : vérification
 

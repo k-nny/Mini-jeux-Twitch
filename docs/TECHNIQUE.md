@@ -73,6 +73,13 @@ Chaque message est un objet JSON `{ t, ...}`. Un message client qui porte un `ri
 - Soutiens : les notifications IRC `USERNOTICE` (sub, resub, subgift, submysterygift, raid) et la balise `bits` des messages sont lues avec la connexion anonyme. Elles donnent de l’XP (`SUPPORT_XP`) au compte lié, ou au jeton « chat » `tw:login`, et appellent `Room.onSupport()`.
 - Bots (`server/bots.ts`) : chaque bot reçoit **sa propre vue de joueur**, et `think()` en déduit des actions. Le niveau règle le délai de réaction, le bruit sur les déplacements, la précision du tir (écart de visée en pixels), la vitesse de frappe et les fautes. Une stratégie de déplacement est prévue par jeu temps réel. Pour les jeux de connaissances, la probabilité de bonne réponse dépend du niveau : 35 %, 60 % ou 88 %. Les bots s’appellent `b:N`, sont exclus de `recordMatch` et n’ouvrent aucune connexion.
 
+## Comptes viewers
+
+Un compte (table `accounts`) **possède un jeton viewer**. Toute la progression reste rangée sous ce jeton : se connecter, c’est simplement reprendre le jeton du compte, après fusion de la progression invitée du navigateur (`Store.mergeViewer`, qui reporte aussi les résultats dans les classements).
+- Mots de passe : `scrypt` avec un sel de 16 octets, comparaison à temps constant, blocage de 10 minutes après 8 échecs.
+- Connexion Twitch (mode `login`) : au retour OAuth, le serveur crée ou retrouve le compte par l’identifiant Twitch. Il renvoie le navigateur vers le site avec un **code à usage unique valable 2 minutes**, que le site échange contre le jeton (`account.claim`). Le site et le serveur sont sur deux domaines, d’où ce passage par un code.
+- Messages : `account.register`, `account.login`, `account.claim`, `account.password`, `account.logout`, `account.delete`.
+
 ## Twitch (application gratuite)
 
 `server/chat/twitch-api.ts` :

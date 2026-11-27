@@ -53,7 +53,7 @@ async function hello() {
   const id = ++rid;
   const res = await new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); send({ t: 'hello', rid: id, token: session.token, secret: session.secret }); });
   session.token = res.token; localStorage.setItem('sa.token', res.token);
-  session.profile = res.profile; session.viewer = res.viewer; session.features = res.features; session.capacity = res.capacity;
+  session.profile = res.profile; session.viewer = res.viewer; session.features = res.features; session.capacity = res.capacity; session.account = res.account;
   // Clé inconnue : on ne l'efface que si la base du serveur est fiable (jamais en mode dégradé).
   if (!res.profile && session.secret && res.features?.persistence !== 'degraded') { localStorage.removeItem('sa.secret'); session.secret = ''; }
   retry = 0; setState('open'); readyResolve();
@@ -61,6 +61,9 @@ async function hello() {
   if (session.lastJoin) { try { const r = await request('join', session.lastJoin); emit('rejoined', r); } catch (e) { emit('joinError', e); } }
   everOpen = true;
 }
+
+/** Change de session viewer (connexion / déconnexion d'un compte) puis recharge la page. */
+export function useToken(token, to) { localStorage.setItem('sa.token', token); if (to) location.href = to; else location.reload(); }
 
 export function setSecret(secret) { session.secret = secret; if (secret) localStorage.setItem('sa.secret', secret); else localStorage.removeItem('sa.secret'); }
 

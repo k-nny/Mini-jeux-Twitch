@@ -7,7 +7,7 @@ import { TwitchChat, type TwitchEvent, type TwitchBadge } from './chat/twitch.ts
 import { TwitchApi, type TwitchAuth } from './chat/twitch-api.ts';
 import { Bandwidth } from './bandwidth.ts';
 import { ACHIEVEMENTS, CATALOG, levelOf, sanitizeLook, xpForLevel, MAX_LEVEL } from './progress.ts';
-import { DEFAULT_STREAMER_SETTINGS, type StreamerSettings } from './db.ts';
+import { DEFAULT_STREAMER_SETTINGS, type StreamerSettings, type Account, checkPassword, validUsername } from './db.ts';
 import { YouTubeChat } from './chat/youtube.ts';
 import { allow, filterText } from './moderation.ts';
 
@@ -42,6 +42,8 @@ export class Platform implements Hub {
   chatBadges = new Map<string, TwitchBadge[]>(); // "chaîne:login" -> badges vus dans le chat
   fetcher: (url: string, init?: any) => Promise<any> = fetch as any;
   private joinHintAt = new Map<string, number>();
+  private loginCodes = new Map<string, { token: string; exp: number }>(); // connexion Twitch : code à usage unique
+  private loginFails = new Map<string, { n: number; until: number }>();
 
   constructor(games: Game[], config: PlatformConfig) {
     this.config = config;
@@ -88,7 +90,7 @@ export class Platform implements Hub {
           conn.token = typeof msg.token === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(msg.token) ? msg.token : randomBytes(16).toString('base64url');
           conn.profile = this.store.bySecret(String(msg.secret || ''));
           const v = this.store.viewer(conn.token);
-          return reply({ ok: { token: conn.token, profile: conn.profile ? this.publicProfile(conn.profile, true) : null, viewer: { name: v.name, xp: v.xp, games: v.games, wins: v.wins, seen: v.seen }, capacity: this.capacity.stats(), features: this.features() } });
+          return reply({ ok: { token: conn.token, profile: conn.profile ? this.publicProfile(conn.profile, true) : null, viewer: { name: v.name, xp: v.xp, games: v.games, wins: v.wins, seen: v.seen }, account: this.accountView(conn.token), capacity: this.capacity.stats(), features: this.features() } });
         }
         case 'profile.create': {
           const name = filterText(String(msg.name || '').trim()).slice(0, 32);
@@ -173,12 +175,62 @@ export class Platform implements Hub {
           for (const r of this.rooms.values()) { const mem = r.members.get('v:' + conn.token); if (mem) { mem.look = look; r.markRoom(); } }
           return reply({ ok: this.progressOf(conn.token) });
         }
+        // ---------- Comptes viewers ----------
+        case 'account.register': {
+          if (!conn.token) return reply({ error: 'Session invalide.' });
+          if (this.store.accountByToken(conn.token)) return reply({ error: 'Tu es déjà connecté à un compte.' });
+          const u = String(msg.username || '').trim(); const pw = String(msg.password || '');
+          if (!validUsername(u)) return reply({ error: 'Pseudo : 3 à 20 caractères (lettres, chiffres, . _ -).' });
+          if (filterText(u) !== u) return reply({ error: 'Ce pseudo n’est pas autorisé.' });
+          if (pw.length < 8 || pw.length > 200) return reply({ error: 'Mot de passe : 8 caractères minimum.' });
+          if (this.store.accountByName(u)) return reply({ error: 'Ce pseudo est déjà pris.' });
+          const a = this.store.createAccount(conn.token, { username: u, password: pw }); // la progression actuelle devient celle du compte
+          this.store.setViewerName(conn.token, u);
+          return reply({ ok: { token: conn.token, account: this.accountView(conn.token) } });
+        }
+        case 'account.login': {
+          if (!conn.token) return reply({ error: 'Session invalide.' });
+          const u = String(msg.username || '').trim().toLowerCase(); const pw = String(msg.password || '');
+          const f = this.loginFails.get(u);
+          if (f && f.until > Date.now()) return reply({ error: `Trop d’essais. Réessaie dans ${Math.ceil((f.until - Date.now()) / 60000)} min.` });
+          const a = this.store.accountByName(u);
+          if (!a || !a.passHash || !checkPassword(pw, a.passHash)) {
+            const n = (f && f.until <= Date.now() && f.n >= 8 ? 0 : f?.n ?? 0) + 1;
+            this.loginFails.set(u, { n, until: n >= 8 ? Date.now() + 10 * 60_000 : 0 });
+            return reply({ error: a && !a.passHash ? 'Ce compte se connecte avec Twitch.' : 'Pseudo ou mot de passe incorrect.' });
+          }
+          this.loginFails.delete(u);
+          return reply({ ok: this.signIn(conn, a) });
+        }
+        case 'account.claim': {
+          const c = this.loginCodes.get(String(msg.code || '')); this.loginCodes.delete(String(msg.code || ''));
+          if (!c || c.exp < Date.now()) return reply({ error: 'Lien de connexion expiré, recommence.' });
+          const a = this.store.accountByToken(c.token); if (!a) return reply({ error: 'Compte introuvable.' });
+          return reply({ ok: this.signIn(conn, a) });
+        }
+        case 'account.password': {
+          const a = conn.token ? this.store.accountByToken(conn.token) : undefined; if (!a) return reply({ error: 'Connecte-toi d’abord.' });
+          if (a.passHash && !checkPassword(String(msg.current || ''), a.passHash)) return reply({ error: 'Mot de passe actuel incorrect.' });
+          const pw = String(msg.next || ''); if (pw.length < 8 || pw.length > 200) return reply({ error: 'Mot de passe : 8 caractères minimum.' });
+          this.store.setPassword(a.id, pw); return reply({ ok: this.accountView(conn.token!) });
+        }
+        case 'account.logout': {
+          const t = randomBytes(16).toString('base64url'); conn.room?.detach(conn); conn.room = undefined; conn.token = t; this.store.viewer(t);
+          return reply({ ok: { token: t } });
+        }
+        case 'account.delete': {
+          const a = conn.token ? this.store.accountByToken(conn.token) : undefined; if (!a) return reply({ error: 'Aucun compte.' });
+          if (a.passHash && !checkPassword(String(msg.password || ''), a.passHash)) return reply({ error: 'Mot de passe incorrect.' });
+          if (!a.passHash && msg.confirm !== a.username) return reply({ error: 'Tape ton pseudo pour confirmer.' });
+          this.store.deleteAccount(a); const t = randomBytes(16).toString('base64url'); conn.token = t; this.store.viewer(t);
+          return reply({ ok: { token: t } });
+        }
         // ---------- Connexion Twitch (application gratuite) ----------
         case 'twitch.begin': {
           if (!this.twitchApi) return reply({ error: 'Connexion Twitch non configurée sur ce serveur (TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET, PUBLIC_URL).' });
-          const mode = msg.mode === 'streamer' ? 'streamer' : 'viewer';
+          const mode = msg.mode === 'streamer' ? 'streamer' : msg.mode === 'login' ? 'login' : 'viewer';
           if (mode === 'streamer' && !conn.profile) return reply({ error: 'Profil streamer requis.' });
-          if (mode === 'viewer' && !conn.token) return reply({ error: 'Session invalide.' });
+          if (mode !== 'streamer' && !conn.token) return reply({ error: 'Session invalide.' });
           const back = this.safeBack(String(msg.back || ''));
           return reply({ ok: { url: this.twitchApi.begin(mode, mode === 'streamer' ? conn.profile!.id : conn.token!, back) } });
         }
@@ -245,6 +297,16 @@ export class Platform implements Hub {
   }
 
   // ---------- Progression, identités, annonces ----------
+  accountView(token?: string) {
+    const a = token ? this.store.accountByToken(token) : undefined; if (!a) return null;
+    return { username: a.username, twitch: a.twitchLogin || '', hasPassword: !!a.passHash, createdAt: a.createdAt };
+  }
+  /** Connexion à un compte : la progression invitée du navigateur est fusionnée, puis la session prend le jeton du compte. */
+  signIn(conn: Conn, a: Account) {
+    if (conn.token && conn.token !== a.token && !this.store.accountByToken(conn.token)) this.store.mergeViewer(conn.token, a.token);
+    conn.room?.detach(conn); conn.room = undefined; conn.token = a.token;
+    return { token: a.token, account: this.accountView(a.token) };
+  }
   twitchBot(): { id: string; login: string; display: string } | null { return this.store.getMeta('twitchBot'); }
   isCreator(login?: string) { return !!login && !!this.config.creatorTwitch && login.toLowerCase() === this.config.creatorTwitch.toLowerCase(); }
   safeBack(back: string) {
@@ -336,8 +398,20 @@ export class Platform implements Hub {
         if (p) { if (!p.twitch) this.store.updateProfile(p.id, { twitch: auth.login }); const np = this.store.profileById(p.id)!; this.syncProfile(np); for (const r of this.rooms.values()) if (r.streamerProfiles().some((x) => x.id === np.id)) this.enrich(r, 'p:' + np.id, undefined, np); }
         this.refreshChats();
       } else {
-        this.store.linkTwitch(st.who, auth.userId, auth.login);
-        for (const r of this.rooms.values()) if (r.members.has('v:' + st.who)) { this.enrich(r, 'v:' + st.who, st.who); r.markRoom(); }
+        // connexion ou liaison d'un viewer : le compte Twitch identifie le compte Brouhaha
+        const mine = this.store.accountByToken(st.who);
+        const owner = this.store.accountByTwitch(auth.userId);
+        if (st.mode === 'viewer' && mine && owner && owner.id !== mine.id) return st.back + sep + 'twitch=deja';
+        let account = owner ?? mine;
+        if (!account) account = this.store.createAccount(st.who, { username: validUsername(auth.login) ? auth.login : 'viewer' + auth.userId.slice(-6), twitchId: auth.userId, twitchLogin: auth.login });
+        else if (!account.twitchId) this.store.setAccountTwitch(account.id, auth.userId, auth.login);
+        this.store.linkTwitch(account.token, auth.userId, auth.login);
+        if (account.token !== st.who) { this.store.mergeViewer(st.who, account.token); }
+        for (const r of this.rooms.values()) if (r.members.has('v:' + account.token)) { this.enrich(r, 'v:' + account.token, account.token); r.markRoom(); }
+        // le navigateur récupère le jeton du compte avec un code à usage unique (le site et le serveur sont sur deux domaines)
+        const code = randomBytes(18).toString('base64url'); this.loginCodes.set(code, { token: account.token, exp: Date.now() + 120_000 });
+        for (const [k, v] of this.loginCodes) if (v.exp < Date.now()) this.loginCodes.delete(k);
+        return st.back + sep + 'twitch=ok&login=' + code;
       }
       return st.back + sep + 'twitch=ok';
     } catch (e: any) { console.error('[twitch] connexion échouée :', e.message); return st.back + sep + 'twitch=erreur'; }

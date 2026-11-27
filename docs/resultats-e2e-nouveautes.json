@@ -42,7 +42,7 @@
  {
   "test": "clip : vidéo WebM téléchargée",
   "ok": true,
-  "detail": "68 Ko"
+  "detail": "69 Ko"
  },
  {
   "test": "mode soirée : programme affiché, premier jeu lancé",
@@ -66,6 +66,21 @@
  },
  {
   "test": "personnage enregistré",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "compte créé : progression sauvegardée",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "déconnexion : retour en invité",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "connexion depuis un autre appareil : même compte, même personnage",
   "ok": true,
   "detail": ""
  },

@@ -65,6 +65,13 @@
 
 **Responsive** : vérifié sur petit téléphone (360 px), téléphone (390 px), tablette en portrait (820 px) et en paysage (1180 px), PC (1440 px) et grand écran (1920 px). Les pages, la salle, la gestion et la partie temps réel (joystick tactile) passent sans aucun débordement horizontal.
 
+**Comptes viewers**
+- Connexion avec Twitch en un clic (le compte est créé à la première connexion), ou avec un pseudo et un mot de passe.
+- Le mot de passe fait au moins 8 caractères et est haché avec scrypt. Après 8 essais ratés, la connexion est bloquée 10 minutes.
+- La progression (XP, succès, apparence) suit le compte sur tous les appareils. Ce qui a été gagné en invité est gardé et fusionné à la connexion.
+- On peut se déconnecter, ajouter ou changer son mot de passe, et supprimer son compte (données effacées).
+- Sans compte, rien ne change : on joue en invité, avec une progression gardée dans le navigateur.
+
 **Progression (viewers)**
 - XP à chaque partie : 10 pour jouer, 25 de plus en cas de victoire, plus le score (200 au maximum). 5 XP pour la foule qui participe, sur le site ou depuis le chat Twitch.
 - 30 niveaux, avec des éléments débloqués : 12 couleurs, 5 formes, 13 accessoires, 5 auras, 9 titres.

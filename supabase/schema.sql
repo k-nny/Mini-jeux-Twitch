@@ -64,6 +64,17 @@ create table if not exists public.meta (
   value text default ''
 );
 
+-- comptes viewers (progression sauvegardée) : connexion Twitch ou pseudo + mot de passe (haché avec scrypt)
+create table if not exists public.accounts (
+  id text primary key,
+  username text unique,
+  passhash text default '',
+  twitchid text default '',
+  twitchlogin text default '',
+  token text unique not null,
+  createdat bigint
+);
+
 create index if not exists idx_matches_game on public.matches (game);
 create index if not exists idx_results_community on public.results (community);
 
@@ -73,7 +84,8 @@ alter table public.matches  enable row level security;
 alter table public.results  enable row level security;
 alter table public.usage    enable row level security;
 alter table public.meta     enable row level security;
+alter table public.accounts enable row level security;
 
-revoke all on public.profiles, public.viewers, public.matches, public.results, public.usage, public.meta from anon, authenticated;
+revoke all on public.profiles, public.viewers, public.matches, public.results, public.usage, public.meta, public.accounts from anon, authenticated;
 
 -- Mise à jour d'une base créée avec une version précédente : voir supabase/migrations/.

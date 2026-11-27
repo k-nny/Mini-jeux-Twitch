@@ -5,8 +5,8 @@ import { Store } from '../server/db.ts';
 import { SupabaseSync } from '../server/supabase.ts';
 
 function fakeSupabase(initial: Record<string, any[]> = {}, opts: { failWrites?: number; down?: boolean; noUsage?: boolean } = {}) {
-  const tables: Record<string, any[]> = { profiles: [], viewers: [], matches: [], results: [], usage: [], meta: [], ...structuredClone(initial) };
-  if (opts.noUsage) { delete tables.usage; delete tables.meta; }
+  const tables: Record<string, any[]> = { profiles: [], viewers: [], matches: [], results: [], usage: [], meta: [], accounts: [], ...structuredClone(initial) };
+  if (opts.noUsage) { delete tables.usage; delete tables.meta; delete tables.accounts; }
   const calls: { method: string; url: string; headers: any; body?: any }[] = [];
   let failWrites = opts.failWrites ?? 0;
   const res = (status: number, body: any) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
@@ -37,7 +37,7 @@ test('hydratation : les données Supabase sont rechargées au démarrage (profil
   const store = new Store(':memory:');
   const sync = new SupabaseSync('https://x.supabase.co/', 'sb_secret_test', sb.fetcher);
   const counts = await sync.hydrate(store);
-  assert.deepEqual(counts, { profiles: 1, viewers: 1, matches: 1, results: 1, usage: 0, meta: 0 });
+  assert.deepEqual(counts, { profiles: 1, viewers: 1, matches: 1, results: 1, usage: 0, meta: 0, accounts: 0 });
   assert.equal(sync.state, 'supabase');
   assert.equal(store.bySecret('sec1')?.slug, 'kenny');
   assert.equal(store.bySecret('sec1')?.obsKey, 'obs1');
@@ -112,7 +112,7 @@ test('base créée avec l’ancienne version (migration non appliquée) : le ser
   const sync = new SupabaseSync('https://x.supabase.co', 'k', sb.fetcher);
   const counts = await sync.hydrate(store);
   assert.ok(counts); assert.equal(sync.state, 'supabase');
-  assert.match(sync.migrationHint, /usage, meta.*supabase\/migrations/);
+  assert.match(sync.migrationHint, /usage, meta, accounts.*supabase\/migrations/);
   store.addBytes('2026-11', 10); store.createProfile('Zoé');
   await sync.flush(true);
   assert.equal(sync.pending(), 0); assert.equal(sb.tables.profiles.length, 1);

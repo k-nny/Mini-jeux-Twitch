@@ -1,6 +1,6 @@
 // Page « Mon personnage » : niveau, XP, succès, personnalisation, liaison du compte Twitch.
 import { h, toast, errToast, setTitle } from './ui.js';
-import { request, session, whenReady } from './net.js';
+import { request, session, whenReady, useToken } from './net.js';
 
 function preview(look, name, icons) {
   const cv = h('canvas', { width: 220, height: 160, class: 'perso-preview' });
@@ -19,11 +19,38 @@ function preview(look, name, icons) {
   return cv;
 }
 
+/** Compte : garde la progression (XP, succès, apparence) sur tous les appareils. */
+function accountCard(pr) {
+  const a = session.account; const f = session.features || {};
+  const box = h('div', { class: 'card grid account-card', style: 'margin-bottom:14px' });
+  const twitchBtn = (label) => f.twitchConnect ? h('button', { class: 'btn primary', onclick: async () => { try { const r = await request('twitch.begin', { mode: 'login', back: location.origin + '/personnage' }); location.href = r.url; } catch (e) { errToast(e); } } }, label) : null;
+  if (a) {
+    const cur = h('input', { type: 'password', placeholder: 'Mot de passe actuel', autocomplete: 'current-password' }); const nx = h('input', { type: 'password', placeholder: 'Nouveau mot de passe (8 caractères min.)', autocomplete: 'new-password' });
+    box.append(h('div', { class: 'row spread' }, h('h3', { style: 'margin:0' }, `🔐 Compte : ${a.username}`), h('span', { class: 'tag ok' }, 'progression sauvegardée')),
+      h('p', { class: 'small muted' }, `${a.twitch ? `Connexion avec Twitch (${a.twitch})` : 'Connexion avec pseudo et mot de passe'}${a.twitch && a.hasPassword ? ' ou avec ton mot de passe' : ''}. Ta progression te suit sur tous tes appareils.`),
+      h('div', { class: 'row' }, h('button', { class: 'btn small ghost', onclick: async () => { try { const r = await request('account.logout'); localStorage.removeItem('sa.name'); useToken(r.token); } catch (e) { errToast(e); } } }, 'Se déconnecter'), !a.twitch ? twitchBtn('Lier mon compte Twitch') : null),
+      h('details', {}, h('summary', { class: 'small' }, a.hasPassword ? 'Changer de mot de passe' : 'Ajouter un mot de passe (pour te connecter aussi sans Twitch)'),
+        h('form', { class: 'grid', onsubmit: async (e) => { e.preventDefault(); try { session.account = await request('account.password', { current: cur.value, next: nx.value }); toast('Mot de passe enregistré.'); cur.value = nx.value = ''; } catch (err) { errToast(err); } } }, a.hasPassword ? cur : null, nx, h('button', { class: 'btn small', type: 'submit' }, 'Enregistrer'))),
+      h('details', {}, h('summary', { class: 'small dim' }, 'Supprimer mon compte'), h('p', { class: 'small muted' }, 'Supprime ton compte, ton XP, tes succès et ton apparence. Irréversible.'),
+        h('button', { class: 'btn small danger', onclick: async () => { const conf = a.hasPassword ? prompt('Tape ton mot de passe pour confirmer la suppression :') : prompt(`Tape « ${a.username} » pour confirmer la suppression :`); if (!conf) return; try { const r = await request('account.delete', a.hasPassword ? { password: conf } : { confirm: conf }); localStorage.removeItem('sa.name'); toast('Compte supprimé.'); useToken(r.token); } catch (e) { errToast(e); } } }, 'Supprimer définitivement')));
+    return box;
+  }
+  const u = h('input', { placeholder: 'Pseudo', autocomplete: 'username', maxlength: 20 }); const pw = h('input', { type: 'password', placeholder: 'Mot de passe (8 caractères min.)', autocomplete: 'current-password' });
+  const go = async (kind) => { try { const r = await request(kind === 'login' ? 'account.login' : 'account.register', { username: u.value.trim(), password: pw.value }); localStorage.setItem('sa.name', r.account.username); toast(kind === 'login' ? `Bon retour ${r.account.username} !` : 'Compte créé : ta progression est sauvegardée.'); useToken(r.token); } catch (e) { errToast(e); } };
+  box.append(h('h3', { style: 'margin:0' }, '🔐 Sauvegarde ta progression'),
+    h('p', { class: 'small muted' }, `Sans compte, ta progression (niveau ${pr.level}, ${pr.games} partie(s)) reste dans ce navigateur seulement. Avec un compte, elle te suit partout. Ce que tu as déjà gagné est gardé.`),
+    h('div', { class: 'row' }, twitchBtn('🟣 Se connecter avec Twitch')),
+    h('form', { class: 'grid', style: 'max-width:420px', onsubmit: (e) => { e.preventDefault(); go('login'); } }, h('b', { class: 'small' }, f.twitchConnect ? 'ou avec un pseudo et un mot de passe' : 'Pseudo et mot de passe'), u, pw,
+      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, 'Se connecter'), h('button', { class: 'btn ghost', type: 'button', onclick: () => go('register') }, 'Créer un compte'))));
+  return box;
+}
+
 export async function personnagePage(app) {
   setTitle('Mon personnage');
   await whenReady();
   const q = new URLSearchParams(location.search);
-  if (q.get('twitch') === 'ok') toast('✅ Compte Twitch lié !'); else if (q.get('twitch') === 'erreur') toast('La liaison Twitch a échoué. Réessaie.', true); else if (q.get('twitch') === 'expire') toast('Lien Twitch expiré, recommence.', true);
+  if (q.get('twitch') === 'deja') toast('Ce compte Twitch est déjà lié à un autre compte Brouhaha.', true);
+  if (q.get('twitch') === 'ok') toast(session.account ? `✅ Connecté : ${session.account.username}` : '✅ Compte Twitch lié !'); else if (q.get('twitch') === 'erreur') toast('La liaison Twitch a échoué. Réessaie.', true); else if (q.get('twitch') === 'expire') toast('Lien Twitch expiré, recommence.', true);
   let pr;
   try { pr = await request('viewer.progress'); } catch (e) { app.append(h('div', { class: 'notice bad' }, e.message)); return; }
   const look = { ...pr.look };
@@ -54,7 +81,7 @@ export async function personnagePage(app) {
     if (!pr.twitchConnect) tw.append(h('p', { class: 'small muted' }, 'La liaison Twitch n’est pas activée sur ce serveur.'));
     else if (pr.twitch) tw.append(h('p', {}, `Lié à ${pr.twitch}${pr.creator ? ' · 🛠️ Créateur de Brouhaha' : ''}. Ton badge d’abonné ou de VIP s’affiche dans les salles des streamers que tu soutiens, et tes abonnements ou bits te rapportent de l’XP.`), h('button', { class: 'btn small ghost', onclick: async () => { try { pr = await request('twitch.unlink', { mode: 'viewer' }); toast('Compte Twitch délié.'); draw(); } catch (e) { errToast(e); } } }, 'Délier'));
     else tw.append(h('p', { class: 'small muted' }, 'Lie ton compte Twitch pour afficher tes badges (abonné 💜, VIP 💎, modérateur ⚔️), gagner de l’XP avec tes abonnements et bits, et récupérer l’XP gagnée en jouant depuis le chat. Aucune permission n’est demandée : Twitch confirme juste ton pseudo.'), h('button', { class: 'btn primary', onclick: async () => { try { const r = await request('twitch.begin', { mode: 'viewer', back: location.origin + '/personnage' }); location.href = r.url; } catch (e) { errToast(e); } } }, 'Lier mon compte Twitch'));
-    box.append(card, h('div', { class: 'grid cols-2', style: 'margin-top:14px' }, custom, h('div', { class: 'grid' }, tw, ach)));
+    box.append(accountCard(pr), card, h('div', { class: 'grid cols-2', style: 'margin-top:14px' }, custom, h('div', { class: 'grid' }, tw, ach)));
   };
   draw();
 }

@@ -137,6 +137,7 @@ export async function roomPage(app, code, mode, q) {
   };
   let payload;
   if (mode === 'viewer') {
+    if (session.account && !localStorage.getItem('sa.name')) localStorage.setItem('sa.name', session.account.username);
     const saved = localStorage.getItem('sa.name') || session.viewer?.name || '';
     const isStreamer = !!session.profile;
     if (!saved && !isStreamer) {

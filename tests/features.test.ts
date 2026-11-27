@@ -378,3 +378,55 @@ describe('Compte bot Twitch de la plateforme', () => {
     } finally { server.close(); platform.shutdown(); }
   });
 });
+
+describe('Comptes viewers (progression sauvegardée)', () => {
+  test('création avec pseudo + mot de passe : la progression déjà gagnée devient celle du compte ; mot de passe haché', () => {
+    const P = mk(); const c = P.hello(); const tok = tokenOf(c);
+    P.p.store.addXp(tok, 120);
+    assert.match(c.req('account.register', { username: 'ab', password: 'motdepasse' }).error!, /3 à 20/);
+    assert.match(c.req('account.register', { username: 'Luna', password: 'court' }).error!, /8 caractères/);
+    const r = c.req('account.register', { username: 'Luna', password: 'motdepasse123' }).ok;
+    assert.equal(r.account.username, 'luna'); assert.equal(r.token, tok);
+    const row = P.p.store.accountByName('luna')!; assert.ok(row.passHash.startsWith('scrypt$') && !row.passHash.includes('motdepasse123'));
+    const other = P.hello(); assert.match(other.req('account.register', { username: 'luna', password: 'motdepasse123' }).error!, /déjà pris/);
+  });
+  test('connexion depuis un autre appareil : on retrouve son niveau, la progression invitée est fusionnée', () => {
+    const P = mk(); const a = P.hello(); a.req('account.register', { username: 'Max', password: 'motdepasse123' }); P.p.store.addXp(tokenOf(a), 300);
+    const phone = P.hello(); P.p.store.addXp(tokenOf(phone), 50); P.p.store.recordMatch({ room: 'R', game: 'quiz', host: 'h', communities: ['h'], label: '', players: [{ key: 'v:' + tokenOf(phone), name: 'invite', community: 'h', score: 0, won: true, isStreamer: false }] });
+    assert.match(phone.req('account.login', { username: 'max', password: 'faux-mot-de-passe' }).error!, /incorrect/);
+    const r = phone.req('account.login', { username: 'MAX', password: 'motdepasse123' }).ok;
+    assert.equal(r.token, tokenOf(a));
+    const v = P.p.store.viewer(tokenOf(a)); assert.equal(v.xp, 300 + 50 + 35); assert.equal(v.games, 1); assert.ok(v.badges.includes('victoire'));
+    assert.equal(P.p.store.viewer(tokenOf(phone)).xp, 0, 'l’ancienne session invitée est vidée');
+  });
+  test('protection contre les essais répétés de mot de passe', () => {
+    const P = mk(); const a = P.hello(); a.req('account.register', { username: 'Zed', password: 'motdepasse123' });
+    const x = P.hello();
+    for (let i = 0; i < 8; i++) x.req('account.login', { username: 'zed', password: 'nope' + i });
+    assert.match(x.req('account.login', { username: 'zed', password: 'motdepasse123' }).error!, /Trop d’essais/);
+  });
+  test('connexion avec Twitch : crée le compte, code de connexion à usage unique, même compte retrouvé ensuite', async () => {
+    const tw = fakeTwitch();
+    const P = mk({ twitchClientId: 'cid', twitchClientSecret: 'sec', publicUrl: 'https://srv', frontUrl: 'https://site' }); P.p.twitchApi!.fetcher = tw.fetcher as any;
+    const pc = P.hello(); P.p.store.addXp(tokenOf(pc), 80);
+    const go = async (c: any) => { const u = new URL(c.req('twitch.begin', { mode: 'login', back: 'https://site/personnage' }).ok.url); return P.p.twitchCallback('C', u.searchParams.get('state')!); };
+    const back = await go(pc);
+    const code = new URL(back).searchParams.get('login')!; assert.ok(code);
+    const acc = P.p.store.accountByTwitch('999')!; assert.equal(acc.username, 'kennyk'); assert.equal(acc.token, tokenOf(pc));
+    const r = pc.req('account.claim', { code }).ok; assert.equal(r.account.twitch, 'kennyk');
+    assert.match(pc.req('account.claim', { code }).error!, /expiré/, 'code à usage unique');
+    // sur un autre appareil : même compte, XP retrouvée + fusion de l'invité
+    const phone = P.hello(); P.p.store.addXp(tokenOf(phone), 20);
+    const back2 = await go(phone); const r2 = phone.req('account.claim', { code: new URL(back2).searchParams.get('login') }).ok;
+    assert.equal(r2.token, acc.token); assert.equal(P.p.store.viewer(acc.token).xp, 100);
+  });
+  test('déconnexion puis suppression du compte (données effacées)', () => {
+    const P = mk(); const c = P.hello(); c.req('account.register', { username: 'Bye', password: 'motdepasse123' }); P.p.store.addXp(tokenOf(c), 99);
+    const tok = tokenOf(c);
+    const out = c.req('account.logout').ok; assert.notEqual(out.token, tok);
+    c.req('account.login', { username: 'bye', password: 'motdepasse123' });
+    assert.match(c.req('account.delete', { password: 'faux' }).error!, /incorrect/);
+    const del = c.req('account.delete', { password: 'motdepasse123' }).ok; assert.ok(del.token);
+    assert.equal(P.p.store.accountByName('bye'), undefined); assert.equal(P.p.store.viewer(tok).xp, 0);
+  });
+});

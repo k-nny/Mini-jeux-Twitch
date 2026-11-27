@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { afterMatch, emptyStats, levelInfo, type Look, type Stats, DEFAULT_LOOK } from './progress.ts';
 
 export interface Profile { id: string; name: string; slug: string; secret: string; obsKey: string; twitch: string; youtube: string; createdAt: number; tutorialDone: number; settings?: string; twitchAuth?: string; }
@@ -10,7 +10,7 @@ export interface StreamerSettings { announceStart: boolean; announceWinners: boo
 export const DEFAULT_STREAMER_SETTINGS: StreamerSettings = { announceStart: true, announceWinners: true, discordWebhook: '', content: {}, twitchEvents: true, ads: 'banner', useBot: true };
 
 // Tables synchronisées vers Supabase (si configuré) : clé primaire de chaque table.
-export const TABLES = { profiles: ['id'], viewers: ['token'], matches: ['id'], results: ['matchId', 'playerKey'], usage: ['month'], meta: ['key'] } as const;
+export const TABLES = { profiles: ['id'], viewers: ['token'], matches: ['id'], results: ['matchId', 'playerKey'], usage: ['month'], meta: ['key'], accounts: ['id'] } as const;
 export type TableName = keyof typeof TABLES;
 
 export class Store {
@@ -29,6 +29,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS idx_results_player ON results(playerKey);
       CREATE TABLE IF NOT EXISTS usage (month TEXT PRIMARY KEY, bytes INTEGER DEFAULT 0);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT DEFAULT '');
+      CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, username TEXT UNIQUE, passHash TEXT DEFAULT '', twitchId TEXT DEFAULT '', twitchLogin TEXT DEFAULT '', token TEXT UNIQUE NOT NULL, createdAt INTEGER);
       CREATE INDEX IF NOT EXISTS idx_matches_game ON matches(game);
     `);
     // colonnes ajoutées après la première version (bases existantes)
@@ -119,6 +120,42 @@ export class Store {
     this.db.prepare('INSERT INTO usage (month, bytes) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET bytes = bytes + excluded.bytes').run(month, Math.round(n));
     this.changed('usage', month);
   }
+  // ---------- Comptes viewers (progression sauvegardée) ----------
+  // Un compte possède un jeton viewer : toute la progression (XP, succès, apparence) est rangée sous ce jeton.
+  accountByToken(token: string): Account | undefined { return this.db.prepare('SELECT * FROM accounts WHERE token = ?').get(token) as any; }
+  accountByName(username: string): Account | undefined { return this.db.prepare('SELECT * FROM accounts WHERE username = ?').get(username.toLowerCase()) as any; }
+  accountByTwitch(twitchId: string): Account | undefined { return twitchId ? this.db.prepare('SELECT * FROM accounts WHERE twitchId = ?').get(twitchId) as any : undefined; }
+  createAccount(token: string, f: { username: string; password?: string; twitchId?: string; twitchLogin?: string }): Account {
+    this.viewer(token);
+    let username = f.username.toLowerCase(); let i = 2;
+    while (this.accountByName(username)) username = `${f.username.toLowerCase().slice(0, 17)}${i++}`;
+    const a: Account = { id: randomBytes(8).toString('hex'), username, passHash: f.password ? hashPassword(f.password) : '', twitchId: f.twitchId ?? '', twitchLogin: (f.twitchLogin ?? '').toLowerCase(), token, createdAt: Date.now() };
+    this.db.prepare('INSERT INTO accounts (id, username, passHash, twitchId, twitchLogin, token, createdAt) VALUES (?,?,?,?,?,?,?)').run(a.id, a.username, a.passHash, a.twitchId, a.twitchLogin, a.token, a.createdAt);
+    this.changed('accounts', a.id); return a;
+  }
+  setPassword(id: string, password: string) { this.db.prepare('UPDATE accounts SET passHash = ? WHERE id = ?').run(hashPassword(password), id); this.changed('accounts', id); }
+  setAccountTwitch(id: string, twitchId: string, login: string) { this.db.prepare('UPDATE accounts SET twitchId = ?, twitchLogin = ? WHERE id = ?').run(twitchId, login.toLowerCase(), id); this.changed('accounts', id); }
+  deleteAccount(a: Account) {
+    this.db.prepare('DELETE FROM accounts WHERE id = ?').run(a.id);
+    this.db.prepare("UPDATE viewers SET name='', xp=0, games=0, wins=0, look='{}', badges='[]', stats='{}', twitchId='', twitchLogin='' WHERE token = ?").run(a.token);
+    this.changed('viewers', a.token);
+    this.sink?.('accounts', { id: a.id, username: null, passHash: '', twitchId: '', twitchLogin: '', token: 'supprime-' + a.id, createdAt: 0 }); // marque supprimée côté Supabase
+  }
+  /** Fusionne la progression d'un jeton invité dans un autre (connexion à un compte depuis un nouveau navigateur). */
+  mergeViewer(from: string, to: string) {
+    if (from === to) return;
+    const a = this.viewer(from); if (!a.games && !a.xp) return;
+    const b = this.viewer(to);
+    const played = { ...b.stats.played }; for (const [k, n] of Object.entries(a.stats.played)) played[k] = (played[k] ?? 0) + n;
+    const won = { ...b.stats.won }; for (const [k, n] of Object.entries(a.stats.won)) won[k] = (won[k] ?? 0) + n;
+    const stats = { ...b.stats, played, won, bestStreak: Math.max(a.stats.bestStreak, b.stats.bestStreak), podiums: (a.stats.podiums ?? 0) + (b.stats.podiums ?? 0) };
+    const seen = { ...a.seen, ...b.seen };
+    this.db.prepare('UPDATE viewers SET xp = xp + ?, games = games + ?, wins = wins + ?, badges = ?, stats = ?, seen = ? WHERE token = ?').run(a.xp, a.games, a.wins, JSON.stringify([...new Set([...b.badges, ...a.badges])]), JSON.stringify(stats), JSON.stringify(seen), to);
+    this.db.prepare("UPDATE viewers SET xp = 0, games = 0, wins = 0, badges = '[]', stats = '{}' WHERE token = ?").run(from);
+    this.db.prepare('UPDATE results SET playerKey = ? WHERE playerKey = ?').run('v:' + to, 'v:' + from);
+    this.changed('viewers', to); this.changed('viewers', from);
+  }
+
   /** Réglages de la plateforme (ex. compte bot Twitch). */
   getMeta(key: string): any { const r = this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as any; try { return r?.value ? JSON.parse(r.value) : null; } catch { return null; } }
   setMeta(key: string, value: any) { this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value === null ? '' : JSON.stringify(value)); this.changed('meta', key); }
@@ -210,5 +247,15 @@ export function seasonRange(season?: string): [number, number] | null {
   const y = +m[1], mo = +m[2] - 1; return [Date.UTC(y, mo, 1), Date.UTC(y, mo + 1, 1)];
 }
 export const currentSeason = (t = Date.now()) => new Date(t).toISOString().slice(0, 7);
+
+export interface Account { id: string; username: string; passHash: string; twitchId: string; twitchLogin: string; token: string; createdAt: number; }
+/** Mot de passe : scrypt avec sel aléatoire (jamais stocké en clair). */
+export function hashPassword(pw: string) { const salt = randomBytes(16); return `scrypt$${salt.toString('base64')}$${scryptSync(pw, salt, 64).toString('base64')}`; }
+export function checkPassword(pw: string, stored: string) {
+  const [kind, salt, hash] = (stored || '').split('$'); if (kind !== 'scrypt' || !salt || !hash) return false;
+  const want = Buffer.from(hash, 'base64'); const got = scryptSync(pw, Buffer.from(salt, 'base64'), want.length);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+export const validUsername = (u: string) => /^[a-zA-Z0-9_.-]{3,20}$/.test(u);
 
 export function cleanChannel(s: string) { return (s || '').toLowerCase().replace(/^https?:\/\/(www\.)?twitch\.tv\//, '').replace(/[^a-z0-9_]/g, '').slice(0, 25); }

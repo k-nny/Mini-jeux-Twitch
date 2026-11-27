@@ -101,6 +101,18 @@ async def main():
             await p.click('.pick-grid button:has-text("Bleu")'); await p.click('button:has-text("Enregistrer mon personnage")'); await p.wait_for_timeout(500)
             await p.reload(); await p.wait_for_timeout(800)
             ok('personnage enregistré', 'primary' in (await p.locator('.pick-grid button:has-text("Bleu")').get_attribute('class')))
+            # compte : créer, se déconnecter, se reconnecter ailleurs et retrouver sa progression
+            await p.fill('.account-card input[placeholder="Pseudo"]', 'FanUn'); await p.fill('.account-card input[type="password"]', 'motdepasse123')
+            await p.click('.account-card button:has-text("Créer un compte")'); await p.wait_for_timeout(1500)
+            t = await p.inner_text('main')
+            ok('compte créé : progression sauvegardée', 'Compte : fanun' in t and 'progression sauvegardée' in t)
+            await p.click('button:has-text("Se déconnecter")'); await p.wait_for_timeout(1500)
+            ok('déconnexion : retour en invité', 'Sauvegarde ta progression' in await p.inner_text('main'))
+            other = await page(await br.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True), 'telephone-compte')
+            await other.goto(B + '/personnage'); await other.wait_for_timeout(800)
+            await other.fill('.account-card input[placeholder="Pseudo"]', 'fanun'); await other.fill('.account-card input[type="password"]', 'motdepasse123')
+            await other.click('.account-card button:has-text("Se connecter")'); await other.wait_for_timeout(1500)
+            ok('connexion depuis un autre appareil : même compte, même personnage', 'Compte : fanun' in await other.inner_text('main') and 'primary' in (await other.locator('.pick-grid button:has-text("Bleu")').get_attribute('class')))
             # accessibilité
             await p.goto(B + '/parametres'); await p.wait_for_timeout(500)
             await p.click('label:has-text("Mode daltonien") input'); await p.select_option('label:has-text("Taille du texte") select', '130')

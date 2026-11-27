@@ -9,8 +9,8 @@ import { TABLES, type Store, type TableName } from './db.ts';
 type Fetcher = (url: string, init?: any) => Promise<{ ok: boolean; status: number; json(): Promise<any>; text(): Promise<string> }>;
 export type PersistenceState = 'supabase' | 'degraded';
 
-const ORDER: TableName[] = ['profiles', 'viewers', 'matches', 'results', 'usage', 'meta'];
-const OPTIONAL = new Set<TableName>(['usage', 'meta']); // table ajoutée plus tard : absente = migration non appliquée
+const ORDER: TableName[] = ['profiles', 'viewers', 'matches', 'results', 'usage', 'meta', 'accounts'];
+const OPTIONAL = new Set<TableName>(['usage', 'meta', 'accounts']); // table ajoutée plus tard : absente = migration non appliquée
 const lower = (row: Record<string, any>) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k.toLowerCase(), v]));
 
 export class SupabaseSync {
