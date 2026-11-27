@@ -190,15 +190,17 @@ export class Platform implements Hub {
         case 'twitch.test': {
           if (!conn.profile) return reply({ error: 'Profil requis.' });
           const auth = this.store.twitchAuth(conn.profile); if (!auth || !this.twitchApi) return reply({ error: 'Connecte d’abord ton compte Twitch.' });
-          this.twitchApi.sendChat(auth, this.saver(conn.profile.id), '✅ Brouhaha est bien connecté : les gagnants seront annoncés ici à chaque fin de partie.');
-          return reply({ ok: true });
+          const st = this.store.streamerSettings(conn.profile); const bot = st.useBot ? this.twitchBot() : null;
+          this.twitchApi.announce(auth, this.saver(conn.profile.id), '✅ Brouhaha est bien connecté : les gagnants seront annoncés ici à chaque fin de partie.', bot?.id)
+            .then((sent) => reply(sent ? { ok: true } : { error: `Twitch a refusé le message. Reconnecte ton compte Twitch${bot ? `, ou nomme le bot modérateur dans ton chat : /mod ${bot.login}` : ''}.` }));
+          return;
         }
         case 'profile.settings': {
           if (!conn.profile) return reply({ error: 'Profil requis.' });
           if (msg.settings) {
             const cur = this.store.streamerSettings(conn.profile); const x = msg.settings;
             const next: StreamerSettings = { ...cur };
-            for (const k of ['announceStart', 'announceWinners', 'twitchEvents'] as const) if (k in x) next[k] = !!x[k];
+            for (const k of ['announceStart', 'announceWinners', 'twitchEvents', 'useBot'] as const) if (k in x) next[k] = !!x[k];
             if (['banner', 'endgame', 'none'].includes(x.ads)) next.ads = x.ads;
             if ('discordWebhook' in x) {
               const w = String(x.discordWebhook || '').trim();
@@ -236,13 +238,14 @@ export class Platform implements Hub {
 
   publicProfile(p: Profile, withSecret: boolean) {
     const auth = this.store.twitchAuth(p);
-    return { id: p.id, name: p.name, slug: p.slug, twitch: p.twitch, youtube: p.youtube, tutorialDone: !!p.tutorialDone, ...(withSecret ? { secret: p.secret, obsKey: p.obsKey, twitchConnected: auth ? { login: auth.login, display: auth.display, canWrite: auth.scopes.includes('user:write:chat'), canCheck: auth.scopes.includes('channel:read:subscriptions') } : null, creator: this.isCreator(auth?.login) } : {}), currentRoom: this.currentRoom.get(p.id) && this.rooms.has(this.currentRoom.get(p.id)!) ? this.currentRoom.get(p.id) : null };
+    return { id: p.id, name: p.name, slug: p.slug, twitch: p.twitch, youtube: p.youtube, tutorialDone: !!p.tutorialDone, ...(withSecret ? { secret: p.secret, obsKey: p.obsKey, twitchConnected: auth ? { login: auth.login, display: auth.display, canWrite: auth.scopes.includes('user:write:chat'), canCheck: auth.scopes.includes('channel:read:subscriptions'), canBot: auth.scopes.includes('channel:bot') } : null, creator: this.isCreator(auth?.login) } : {}), currentRoom: this.currentRoom.get(p.id) && this.rooms.has(this.currentRoom.get(p.id)!) ? this.currentRoom.get(p.id) : null };
   }
   features() {
-    return { persistence: this.persistence(), twitchConnect: !!this.twitchApi, ads: this.config.adsenseClient ? { client: this.config.adsenseClient, slot: this.config.adsenseSlot || '', h5: !!this.config.adsenseH5 } : null, bandwidth: this.bandwidth.stats(), voice: this.config.voiceEnabled, twitchChat: !!this.twitch, youtubeChat: !!this.config.youtubeApiKey, maxConnections: this.capacity.limit, permissions: ALL_PERMS.map((p) => ({ id: p, label: PERM_LABELS[p] })) };
+    return { persistence: this.persistence(), twitchConnect: !!this.twitchApi, twitchBot: this.twitchApi ? this.twitchBot()?.login ?? null : null, ads: this.config.adsenseClient ? { client: this.config.adsenseClient, slot: this.config.adsenseSlot || '', h5: !!this.config.adsenseH5 } : null, bandwidth: this.bandwidth.stats(), voice: this.config.voiceEnabled, twitchChat: !!this.twitch, youtubeChat: !!this.config.youtubeApiKey, maxConnections: this.capacity.limit, permissions: ALL_PERMS.map((p) => ({ id: p, label: PERM_LABELS[p] })) };
   }
 
   // ---------- Progression, identités, annonces ----------
+  twitchBot(): { id: string; login: string; display: string } | null { return this.store.getMeta('twitchBot'); }
   isCreator(login?: string) { return !!login && !!this.config.creatorTwitch && login.toLowerCase() === this.config.creatorTwitch.toLowerCase(); }
   safeBack(back: string) {
     const front = (this.config.frontUrl || '').replace(/\/+$/, '');
@@ -303,7 +306,7 @@ export class Platform implements Hub {
       if (!wanted) continue;
       const msg = kind === 'start' || kind === 'raid' ? text + link : text;
       const auth = this.store.twitchAuth(p);
-      if (auth && this.twitchApi && auth.scopes.includes('user:write:chat')) this.twitchApi.sendChat(auth, this.saver(p.id), msg);
+      if (auth && this.twitchApi) this.twitchApi.announce(auth, this.saver(p.id), msg, st.useBot ? this.twitchBot()?.id : undefined);
       if (st.discordWebhook && kind !== 'raid' && kind !== 'support') this.discord(st.discordWebhook, msg);
     }
   }
@@ -314,7 +317,7 @@ export class Platform implements Hub {
     const k = room.code; if (Date.now() - (this.joinHintAt.get(k) ?? 0) < 20_000) return; this.joinHintAt.set(k, Date.now());
     const front = (this.config.frontUrl || '').replace(/\/+$/, '');
     const auth = this.store.twitchAuth(room.host);
-    if (auth && this.twitchApi && auth.scopes.includes('user:write:chat')) this.twitchApi.sendChat(auth, this.saver(room.host.id), `@${user} pour jouer, ouvre ${front ? `${front}/salle/${room.code}` : `le site avec le code ${room.code}`} et clique « Je veux jouer » 🎮`);
+    if (auth && this.twitchApi) this.twitchApi.announce(auth, this.saver(room.host.id), `@${user} pour jouer, ouvre ${front ? `${front}/salle/${room.code}` : `le site avec le code ${room.code}`} et clique « Je veux jouer » 🎮`, this.store.streamerSettings(room.host).useBot ? this.twitchBot()?.id : undefined);
   }
   async twitchCallback(code: string, state: string): Promise<string> {
     const api = this.twitchApi; if (!api) return '/';
@@ -322,6 +325,11 @@ export class Platform implements Hub {
     const sep = st.back.includes('?') ? '&' : '?';
     try {
       const auth = await api.exchange(code);
+      if (st.mode === 'bot') {
+        this.store.setMeta('twitchBot', { id: auth.userId, login: auth.login, display: auth.display });
+        console.log(`[twitch] compte bot connecté : ${auth.login}`);
+        return st.back + sep + 'twitch=bot';
+      }
       if (st.mode === 'streamer') {
         this.store.setTwitchAuth(st.who, auth);
         const p = this.store.profileById(st.who);

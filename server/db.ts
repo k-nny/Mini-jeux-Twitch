@@ -6,11 +6,11 @@ import { afterMatch, emptyStats, levelInfo, type Look, type Stats, DEFAULT_LOOK 
 export interface Profile { id: string; name: string; slug: string; secret: string; obsKey: string; twitch: string; youtube: string; createdAt: number; tutorialDone: number; settings?: string; twitchAuth?: string; }
 
 /** Réglages d'un streamer (JSON dans profiles.settings). */
-export interface StreamerSettings { announceStart: boolean; announceWinners: boolean; discordWebhook: string; content: Record<string, string[]>; twitchEvents: boolean; ads: 'banner' | 'endgame' | 'none'; }
-export const DEFAULT_STREAMER_SETTINGS: StreamerSettings = { announceStart: true, announceWinners: true, discordWebhook: '', content: {}, twitchEvents: true, ads: 'banner' };
+export interface StreamerSettings { announceStart: boolean; announceWinners: boolean; discordWebhook: string; content: Record<string, string[]>; twitchEvents: boolean; ads: 'banner' | 'endgame' | 'none'; useBot: boolean; }
+export const DEFAULT_STREAMER_SETTINGS: StreamerSettings = { announceStart: true, announceWinners: true, discordWebhook: '', content: {}, twitchEvents: true, ads: 'banner', useBot: true };
 
 // Tables synchronisées vers Supabase (si configuré) : clé primaire de chaque table.
-export const TABLES = { profiles: ['id'], viewers: ['token'], matches: ['id'], results: ['matchId', 'playerKey'], usage: ['month'] } as const;
+export const TABLES = { profiles: ['id'], viewers: ['token'], matches: ['id'], results: ['matchId', 'playerKey'], usage: ['month'], meta: ['key'] } as const;
 export type TableName = keyof typeof TABLES;
 
 export class Store {
@@ -28,6 +28,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS results (matchId INTEGER, playerKey TEXT, name TEXT, community TEXT, score REAL, won INTEGER, isStreamer INTEGER, PRIMARY KEY (matchId, playerKey));
       CREATE INDEX IF NOT EXISTS idx_results_player ON results(playerKey);
       CREATE TABLE IF NOT EXISTS usage (month TEXT PRIMARY KEY, bytes INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT DEFAULT '');
       CREATE INDEX IF NOT EXISTS idx_matches_game ON matches(game);
     `);
     // colonnes ajoutées après la première version (bases existantes)
@@ -118,6 +119,9 @@ export class Store {
     this.db.prepare('INSERT INTO usage (month, bytes) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET bytes = bytes + excluded.bytes').run(month, Math.round(n));
     this.changed('usage', month);
   }
+  /** Réglages de la plateforme (ex. compte bot Twitch). */
+  getMeta(key: string): any { const r = this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as any; try { return r?.value ? JSON.parse(r.value) : null; } catch { return null; } }
+  setMeta(key: string, value: any) { this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value === null ? '' : JSON.stringify(value)); this.changed('meta', key); }
   bytesOf(month: string) { return (this.db.prepare('SELECT bytes FROM usage WHERE month = ?').get(month) as any)?.bytes ?? 0; }
 
   setLook(token: string, look: Look) { this.viewer(token); this.db.prepare('UPDATE viewers SET look=? WHERE token=?').run(JSON.stringify(look), token); this.changed('viewers', token); }

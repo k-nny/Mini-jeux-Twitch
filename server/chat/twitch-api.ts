@@ -7,9 +7,11 @@ import { randomBytes } from 'node:crypto';
 
 type Fetcher = (url: string, init?: any) => Promise<{ ok: boolean; status: number; json(): Promise<any>; text(): Promise<string> }>;
 export interface TwitchAuth { access: string; refresh: string; expiresAt: number; scopes: string[]; userId: string; login: string; display: string; }
-export interface AuthState { mode: 'streamer' | 'viewer'; who: string; back: string; exp: number; }
+export interface AuthState { mode: 'streamer' | 'viewer' | 'bot'; who: string; back: string; exp: number; }
 
-export const STREAMER_SCOPES = ['user:write:chat', 'channel:read:subscriptions', 'channel:read:vips', 'moderation:read'];
+export const STREAMER_SCOPES = ['user:write:chat', 'channel:read:subscriptions', 'channel:read:vips', 'moderation:read', 'channel:bot'];
+// Compte bot de la plateforme (« Brouhaha ») : autorise une fois l'application à écrire en tant que bot.
+export const BOT_SCOPES = ['user:bot', 'user:write:chat'];
 
 export class TwitchApi {
   clientId: string; secret: string; publicUrl: string; fetcher: Fetcher;
@@ -27,7 +29,7 @@ export class TwitchApi {
     for (const [k, s] of this.states) if (s.exp < Date.now()) this.states.delete(k);
     const state = randomBytes(18).toString('base64url');
     this.states.set(state, { mode, who, back, exp: Date.now() + 10 * 60_000 });
-    const q = new URLSearchParams({ client_id: this.clientId, redirect_uri: this.redirectUri, response_type: 'code', scope: mode === 'streamer' ? STREAMER_SCOPES.join(' ') : '', state, force_verify: 'true' });
+    const q = new URLSearchParams({ client_id: this.clientId, redirect_uri: this.redirectUri, response_type: 'code', scope: mode === 'streamer' ? STREAMER_SCOPES.join(' ') : mode === 'bot' ? BOT_SCOPES.join(' ') : '', state, force_verify: 'true' });
     return `https://id.twitch.tv/oauth2/authorize?${q}`;
   }
   takeState(state: string) { const s = this.states.get(state); this.states.delete(state); return s && s.exp > Date.now() ? s : undefined; }
@@ -64,7 +66,43 @@ export class TwitchApi {
     } catch (e) { save(null); throw e; } // accès révoqué par le streamer : on oublie la connexion
   }
 
-  /** Message dans le chat du streamer (1 message par seconde maximum par chaîne, comme l'exige Twitch). */
+  private app?: { token: string; exp: number };
+  /** Jeton d'application (client credentials) : nécessaire pour le badge « Chat Bot ». */
+  async appToken() {
+    if (this.app && this.app.exp > Date.now() + 60_000) return this.app.token;
+    const t = await this.token({ grant_type: 'client_credentials' });
+    this.app = { token: t.access_token, exp: Date.now() + (t.expires_in ?? 3600) * 1000 };
+    return this.app.token;
+  }
+  /** Message envoyé par le compte bot de la plateforme (badge « Chat Bot »). Renvoie false si Twitch refuse. */
+  private async botSend(botId: string, broadcasterId: string, message: string) {
+    try {
+      const r = await this.helix('POST', '/chat/messages', await this.appToken(), { broadcaster_id: broadcasterId, sender_id: botId, message: message.slice(0, 480) });
+      const d = r.data?.[0]; if (d && d.is_sent === false) { console.error('[twitch] bot refusé :', d.drop_reason?.message ?? ''); return false; }
+      return true;
+    } catch (e: any) { if (e.status === 401) this.app = undefined; console.error('[twitch] bot :', e.message); return false; }
+  }
+  /**
+   * Annonce dans le chat d'un streamer : par le bot de la plateforme si possible (le streamer a accordé
+   * « channel:bot » ou a nommé le bot modérateur), sinon depuis le compte du streamer.
+   */
+  announce(auth: TwitchAuth, save: (a: TwitchAuth | null) => void, message: string, botId?: string) {
+    const key = auth.userId;
+    const next = (this.queues.get(key) ?? Promise.resolve()).then(async () => {
+      let sent = false;
+      if (botId) sent = await this.botSend(botId, auth.userId, message);
+      if (!sent && auth.scopes.includes('user:write:chat')) {
+        try { await this.asUser(auth, save, 'POST', '/chat/messages', { broadcaster_id: auth.userId, sender_id: auth.userId, message: message.slice(0, 480) }); sent = true; }
+        catch (e: any) { console.error('[twitch] message non envoyé :', e.message); }
+      }
+      await new Promise((r) => setTimeout(r, 1100));
+      return sent;
+    });
+    this.queues.set(key, next.then(() => undefined));
+    return next;
+  }
+
+  /** Message dans le chat du streamer, depuis son compte (1 message par seconde maximum par chaîne, comme l'exige Twitch). */
   sendChat(auth: TwitchAuth, save: (a: TwitchAuth | null) => void, message: string) {
     const key = auth.userId;
     const prev = this.queues.get(key) ?? Promise.resolve();

@@ -24,9 +24,9 @@ services:
       # Adresse du site (Vercel ou Cloudflare Pages), ex. https://brouhaha.vercel.app
       - key: ALLOWED_ORIGINS
         sync: false
-      # Adresse de CE serveur, ex. https://brouhaha-xxxx.onrender.com (nécessaire pour la connexion Twitch)
-      - key: PUBLIC_URL
-        sync: false
+      # Jeton administrateur (page /admin/bot, limite de connexions à chaud) : généré par Render, visible dans Environment
+      - key: ADMIN_TOKEN
+        generateValue: true
       # Facultatif : application Twitch gratuite (dev.twitch.tv) pour écrire dans le chat et lier les comptes
       - key: TWITCH_CLIENT_ID
         sync: false

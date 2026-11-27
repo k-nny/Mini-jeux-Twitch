@@ -9,8 +9,8 @@ import { TABLES, type Store, type TableName } from './db.ts';
 type Fetcher = (url: string, init?: any) => Promise<{ ok: boolean; status: number; json(): Promise<any>; text(): Promise<string> }>;
 export type PersistenceState = 'supabase' | 'degraded';
 
-const ORDER: TableName[] = ['profiles', 'viewers', 'matches', 'results', 'usage'];
-const OPTIONAL = new Set<TableName>(['usage']); // table ajoutée plus tard : absente = migration non appliquée
+const ORDER: TableName[] = ['profiles', 'viewers', 'matches', 'results', 'usage', 'meta'];
+const OPTIONAL = new Set<TableName>(['usage', 'meta']); // table ajoutée plus tard : absente = migration non appliquée
 const lower = (row: Record<string, any>) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k.toLowerCase(), v]));
 
 export class SupabaseSync {
@@ -56,7 +56,7 @@ export class SupabaseSync {
           counts[t] = rows.length;
         }
         this.state = 'supabase'; this.lastError = '';
-        if (this.missing.size) { this.migrationHint = 'Table « usage » absente dans Supabase : exécute supabase/migrations/002_progression_twitch.sql.'; console.error('[supabase] ' + this.migrationHint); }
+        if (this.missing.size) { this.migrationHint = `Table(s) ${[...this.missing].join(', ')} absente(s) dans Supabase : exécute les fichiers de supabase/migrations/.`; console.error('[supabase] ' + this.migrationHint); }
         store.sink = (t, row) => this.push(t, row);
         this.timer = setInterval(() => void this.flush(), 1500);
         this.timer.unref?.();

@@ -59,6 +59,11 @@ create table if not exists public.usage (
   bytes bigint default 0
 );
 
+create table if not exists public.meta (
+  key text primary key,
+  value text default ''
+);
+
 create index if not exists idx_matches_game on public.matches (game);
 create index if not exists idx_results_community on public.results (community);
 
@@ -67,7 +72,8 @@ alter table public.viewers  enable row level security;
 alter table public.matches  enable row level security;
 alter table public.results  enable row level security;
 alter table public.usage    enable row level security;
+alter table public.meta     enable row level security;
 
-revoke all on public.profiles, public.viewers, public.matches, public.results, public.usage from anon, authenticated;
+revoke all on public.profiles, public.viewers, public.matches, public.results, public.usage, public.meta from anon, authenticated;
 
 -- Mise à jour d'une base créée avec une version précédente : voir supabase/migrations/.

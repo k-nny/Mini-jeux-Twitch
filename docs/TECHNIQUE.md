@@ -81,7 +81,9 @@ Chaque message est un objet JSON `{ t, ...}`. Un message client qui porte un `ri
 - envoi par l’API Send Chat Message, avec une file d’attente d’un message par seconde ;
 - vérification des abonnés, VIP et modérateurs (`/subscriptions`, `/channels/vips`, `/moderation/moderators`), mise en cache 10 minutes.
 
-Permissions demandées au streamer : `user:write:chat`, `channel:read:subscriptions`, `channel:read:vips`, `moderation:read`. Aucune permission n’est demandée aux viewers. Les jetons sont stockés dans `profiles.twitchauth`, qui n’est accessible qu’avec la clé secrète Supabase (RLS).
+Permissions demandées au streamer : `user:write:chat`, `channel:read:subscriptions`, `channel:read:vips`, `moderation:read`, `channel:bot`.
+
+**Compte bot de la plateforme.** Le propriétaire l’autorise une fois sur `/admin/bot` (protégé par `ADMIN_TOKEN`), avec les permissions `user:bot` et `user:write:chat`. Son identifiant est rangé dans la table `meta`. Les annonces passent alors par Send Chat Message avec un **jeton d’application** (client credentials) et `sender_id` = le bot : c’est ce qui affiche le badge « Chat Bot ». Twitch accepte le message si la chaîne a accordé `channel:bot` ou si le bot y est modérateur. Sinon (`is_sent: false` ou erreur), le message repart depuis le compte du streamer. Aucune permission n’est demandée aux viewers. Les jetons sont stockés dans `profiles.twitchauth`, qui n’est accessible qu’avec la clé secrète Supabase (RLS).
 
 ## Vidéos de démo
 

@@ -30,7 +30,7 @@ export const config = {
   // Connexion Twitch (facultative, application gratuite sur dev.twitch.tv) : écrire dans le chat, lier les viewers
   twitchClientId: env.TWITCH_CLIENT_ID ?? '',
   twitchClientSecret: env.TWITCH_CLIENT_SECRET ?? '',
-  publicUrl: (env.PUBLIC_URL ?? '').replace(/\/+$/, ''), // adresse publique de CE serveur (ex. https://brouhaha.onrender.com)
+  publicUrl: (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, ''), // Render fournit RENDER_EXTERNAL_URL automatiquement // adresse publique de CE serveur (ex. https://brouhaha.onrender.com)
   frontUrl: (env.FRONT_URL ?? (env.ALLOWED_ORIGINS ?? '').split(',')[0] ?? '').trim().replace(/\/+$/, ''), // adresse du site (Vercel)
   creatorTwitch: (env.CREATOR_TWITCH ?? '').trim().toLowerCase(), // pseudo Twitch du créateur de la plateforme (badge 🛠️)
   bandwidthBudgetGb: Number(env.BANDWIDTH_BUDGET_GB ?? 0),
@@ -80,6 +80,26 @@ export async function startServer(cfg = config) {
         return json(res, 200, { season: season ?? 'all', players: platform.store.leaderboard({ game: url.searchParams.get('game') || undefined, community: url.searchParams.get('community') || undefined, season }), communities: platform.store.communityBoard(url.searchParams.get('game') || undefined, season) });
       }
       if (p === '/api/seasons') return json(res, 200, { current: currentSeason(), seasons: platform.store.seasons() });
+      if (p === '/admin/bot') {
+        // Page d'administration : connecter le compte bot Twitch de la plateforme (protégée par ADMIN_TOKEN).
+        const page = (msg: string) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Brouhaha · compte bot</title><body style="font:16px system-ui;background:#0b0d14;color:#e8eaf2;max-width:560px;margin:40px auto;padding:0 16px"><h1>🤖 Compte bot Twitch</h1>${msg}</body>`); };
+        const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+        if (!platform.twitchApi) return page('<p>Connexion Twitch non configurée : renseigne d’abord TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET et PUBLIC_URL.</p>');
+        if (!cfg.adminToken) return page('<p>Définis la variable ADMIN_TOKEN pour protéger cette page.</p>');
+        if (req.method === 'POST') {
+          const body = await new Promise<string>((r) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > 2000) req.destroy(); }); req.on('end', () => r(d)); });
+          const f = new URLSearchParams(body);
+          if (f.get('token') !== cfg.adminToken) return page('<p style="color:#f87171">Jeton administrateur incorrect.</p><p><a style="color:#a78bfa" href="/admin/bot">Réessayer</a></p>');
+          if (f.get('action') === 'forget') { platform.store.setMeta('twitchBot', null); return page('<p>Compte bot oublié : les messages partiront de nouveau du compte de chaque streamer.</p>'); }
+          res.writeHead(302, { location: platform.twitchApi.begin('bot', 'admin', (cfg.frontUrl || cfg.publicUrl) + '/parametres'), 'cache-control': 'no-store' }); return res.end();
+        }
+        const bot = platform.twitchBot();
+        return page(`<p>${bot ? `Compte bot actuel : <b>${esc(bot.display)}</b> (${esc(bot.login)}).` : 'Aucun compte bot connecté.'}</p>
+<p style="color:#9aa3bb">Ouvre d’abord une session Twitch avec le compte bot (par exemple dans une fenêtre de navigation privée), puis clique ci-dessous : Twitch te demandera d’autoriser l’application pour ce compte.</p>
+<form method="post"><p><input name="token" type="password" placeholder="ADMIN_TOKEN" required style="width:100%;padding:10px;border-radius:8px;border:1px solid #333;background:#161a28;color:#fff"></p>
+<p><button name="action" value="connect" style="padding:10px 16px;border-radius:8px;border:0;background:#7c5cff;color:#fff;font-weight:700">Connecter le compte bot</button>
+${bot ? ' <button name="action" value="forget" style="padding:10px 16px;border-radius:8px;border:1px solid #444;background:none;color:#fff">Oublier le compte bot</button>' : ''}</p></form>`);
+      }
       if (p === '/auth/twitch/callback') {
         const to = await platform.twitchCallback(url.searchParams.get('code') || '', url.searchParams.get('state') || '');
         res.writeHead(302, { location: to, 'cache-control': 'no-store' }); return res.end();

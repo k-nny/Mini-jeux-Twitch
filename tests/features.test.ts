@@ -336,3 +336,45 @@ describe('Bots', () => {
     assert.equal(humanize('Objection votre honneur', 'difficile', Math.random), 'Objection votre honneur');
   });
 });
+
+describe('Compte bot Twitch de la plateforme', () => {
+  test('annonces envoyées par le bot (jeton d’application) ; repli sur le compte du streamer si Twitch refuse', async () => {
+    const tw = fakeTwitch(); let refuse = false; let appTok = '';
+    const fetcher = async (url: string, init: any = {}) => {
+      if (url.includes('/helix/chat/messages') && init.headers?.Authorization === appTok && refuse) return tw.calls.push({ url, method: 'POST', body: JSON.parse(init.body), auth: appTok }), { ok: true, status: 200, json: async () => ({ data: [{ is_sent: false, drop_reason: { message: 'not mod' } }] }), text: async () => '' };
+      return tw.fetcher(url, init);
+    };
+    const { P, hm, host } = roomWith('sumo', 2, { twitchClientId: 'cid', twitchClientSecret: 'sec', publicUrl: 'https://srv', frontUrl: 'https://site' });
+    P.p.twitchApi!.fetcher = fetcher as any;
+    // le propriétaire connecte le compte bot
+    const st = new URL(P.p.twitchApi!.begin('bot', 'admin', 'https://site/parametres')).searchParams;
+    assert.match(st.get('scope')!, /user:bot/);
+    assert.equal(await P.p.twitchCallback('C', st.get('state')!), 'https://site/parametres?twitch=bot');
+    assert.equal(P.p.twitchBot()!.login, 'kennyk');
+    assert.equal(P.p.features().twitchBot, 'kennyk');
+    // le streamer connecte son compte (permission channel:bot demandée)
+    const url = hm.req('twitch.begin', { mode: 'streamer', back: 'https://site/tableau-de-bord' }).ok.url;
+    assert.match(new URL(url).searchParams.get('scope')!, /channel:bot/);
+    await P.p.twitchCallback('C2', new URL(url).searchParams.get('state')!);
+    const auth = P.p.store.twitchAuth(P.p.store.profileById(host.profile.id)!);
+    assert.equal(await P.p.twitchApi!.announce(auth, () => {}, 'via bot', P.p.twitchBot()!.id), true);
+    const botCall = tw.calls.find((c) => c.url.endsWith('/chat/messages') && c.body.message === 'via bot')!;
+    assert.notEqual(botCall.auth, `Bearer ${auth.access}`, 'jeton d’application, pas celui du streamer'); appTok = botCall.auth!;
+    assert.equal(botCall.body.sender_id, P.p.twitchBot()!.id);
+    assert.ok(tw.calls.some((c) => c.url.includes('oauth2/token') && c.body.grant_type === 'client_credentials'));
+    refuse = true;
+    assert.equal(await P.p.twitchApi!.announce(auth, () => {}, 'repli', P.p.twitchBot()!.id), true);
+    const fb = tw.calls.filter((c) => c.url.endsWith('/chat/messages') && c.body.message === 'repli');
+    assert.equal(fb.length, 2, 'essai par le bot puis repli sur le compte du streamer'); assert.equal(fb[1].auth, `Bearer ${auth.access}`);
+  });
+  test('page /admin/bot protégée par le jeton administrateur', async () => {
+    const { startServer } = await import('../server/index.ts');
+    const { server, platform } = await startServer({ ...(await import('../server/index.ts')).config, port: 4390, dbFile: ':memory:', twitchChat: false, adminToken: 'secret-admin', twitchClientId: 'cid', twitchClientSecret: 'sec', publicUrl: 'http://localhost:4390', supabaseUrl: '', supabaseKey: '' } as any);
+    try {
+      const bad = await fetch('http://localhost:4390/admin/bot', { method: 'POST', body: 'token=faux', headers: { 'content-type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
+      assert.match(await bad.text(), /incorrect/);
+      const good = await fetch('http://localhost:4390/admin/bot', { method: 'POST', body: 'token=secret-admin&action=connect', headers: { 'content-type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
+      assert.equal(good.status, 302); assert.match(good.headers.get('location')!, /id\.twitch\.tv\/oauth2\/authorize.*user%3Abot/);
+    } finally { server.close(); platform.shutdown(); }
+  });
+});

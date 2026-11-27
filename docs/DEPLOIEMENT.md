@@ -91,12 +91,19 @@ Elle permet d’**écrire dans le chat** (annonces des parties et des gagnants),
    | --- | --- |
    | `TWITCH_CLIENT_ID` | l’identifiant de l’application |
    | `TWITCH_CLIENT_SECRET` | le secret (à ne jamais partager ni mettre dans Vercel) |
-   | `PUBLIC_URL` | l’adresse Render, sans `/` final |
    | `CREATOR_TWITCH` | ton pseudo Twitch, pour ton badge 🛠️ Créateur |
 
-5. Sur le site : **Tableau de bord → Connecter mon compte Twitch**, puis **Envoyer un message de test**.
+   L’adresse publique du serveur est lue automatiquement (Render fournit `RENDER_EXTERNAL_URL`). `PUBLIC_URL` n’est utile qu’hors de Render.
+5. **Compte bot (facultatif, recommandé)** : les annonces portent alors le badge « Chat Bot » de Twitch, au lieu de partir du compte de chaque streamer.
+   1. Crée un compte Twitch dédié, par exemple « BrouhahaBot ».
+   2. Connecte-toi avec ce compte, de préférence dans une fenêtre de navigation privée.
+   3. Ouvre `https://brouhaha-xxxx.onrender.com/admin/bot`.
+   4. Colle le jeton `ADMIN_TOKEN` (généré par Render : **Environment → ADMIN_TOKEN**), puis **Connecter le compte bot** et **Autoriser**.
 
-Si ta base Supabase a été créée avant cette version, exécute aussi une fois `supabase/migrations/002_progression_twitch.sql` dans le **SQL Editor**. Sinon, `/api/status` affiche un message qui le rappelle.
+   Une seule application et un seul bot suffisent pour **tous** les streamers. Chacun clique simplement sur « Connecter mon compte Twitch », sinon le bot ne peut pas écrire chez lui ; à défaut, il tape `/mod BrouhahaBot` dans son chat. Si le bot ne peut pas écrire, le message part automatiquement depuis le compte du streamer.
+6. Sur le site : **Tableau de bord → Connecter mon compte Twitch**, puis **Envoyer un message de test**.
+
+Si ta base Supabase a été créée avant cette version, exécute aussi une fois les fichiers de `supabase/migrations/` (002 puis 003) dans le **SQL Editor**. Sinon, `/api/status` affiche un message qui le rappelle.
 
 ## Étape 5 : vérification
 

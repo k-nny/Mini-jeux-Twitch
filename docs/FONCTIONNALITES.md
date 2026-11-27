@@ -124,7 +124,7 @@
 | --- | --- | --- |
 | Vocal WebRTC | **Désactivé par défaut**, expérimental (`VOICE_ENABLED=true`) | Il n’existe pas de serveur TURN gratuit et fiable. Sans TURN, environ 10 à 20 % des connexions (réseaux d’entreprise, 4G) n’aboutissent pas. Non testé avec de vrais micros. Maillage limité à 6 pairs. |
 | Chat YouTube | Désactivé sans `YOUTUBE_API_KEY` | La clé est gratuite, mais il faut créer un projet Google Cloud ; le quota gratuit est limité (≈ 10 000 unités par jour). |
-| Écrire dans le chat Twitch | **Implémenté, désactivé par défaut** | Nécessite une application Twitch gratuite (voir DEPLOIEMENT.md). Les messages partent du compte du streamer, pas d’un compte bot séparé avec badge « Chat Bot ». |
+| Écrire dans le chat Twitch | **Implémenté, désactivé par défaut** | Nécessite une application Twitch gratuite, une seule pour toute la plateforme (voir DEPLOIEMENT.md). Les messages partent du compte bot de la plateforme (badge « Chat Bot ») s’il est connecté, sinon du compte du streamer. |
 | Se connecter au site avec Twitch | Non (volontaire) | Twitch sert à vérifier l’identité et les badges, et à écrire dans le chat. La connexion au site reste la clé de profil. |
 | Points de chaîne Twitch, Super Chats YouTube | Non implémentés | Les points de chaîne demandent EventSub et une permission supplémentaire ; les Super Chats demandent la clé YouTube. Les bits et abonnements, eux, sont gérés. |
 | Interface en anglais | Non faite | Les 32 jeux produisent leurs textes côté serveur (plusieurs milliers de phrases). Traduire seulement l’interface donnerait un site à moitié en français. C’est un chantier à part. |

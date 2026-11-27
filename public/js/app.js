@@ -300,6 +300,8 @@ function guidePage(kind) {
 
 function settingsPage() {
   setTitle('Paramètres');
+  const tq = new URLSearchParams(location.search).get('twitch');
+  if (tq === 'bot') toast('🤖 Compte bot Twitch connecté : les annonces partiront de ce compte.'); else if (tq === 'erreur') toast('La connexion Twitch a échoué.', true);
   app.append(h('h1', {}, 'Paramètres'));
   const box = h('div', { class: 'grid cols-2' }); app.append(box);
   const local = h('div', { class: 'card grid' }, h('h3', {}, 'Préférences de ce navigateur'),
