@@ -2,7 +2,7 @@
 
 Environnement : Linux, Node.js 22.23, Chrome sans interface graphique piloté par Playwright.
 
-## `npm test` : 122 / 122 réussis, 0 échec
+## `npm test` : 126 / 126 réussis, 0 échec
 
 | Suite | Tests | Ce qui est vérifié |
 | --- | --- | --- |
@@ -14,6 +14,7 @@ Environnement : Linux, Node.js 22.23, Chrome sans interface graphique piloté pa
 | Collaboration | 4 | Invitation acceptée ou refusée, permissions, retrait ; communautés séparées ; lien OBS stable |
 | Modération | 2 | Le modérateur n’a ni accès privé ni droit de lancer ; bannissement, sourdine, filtre de pseudos |
 | Déconnexions | 2 | Reprise de place dans le délai ; pause et reprise si le streamer principal se déconnecte |
+| Synchronisation Supabase (API simulée) | 4 | Rechargement des données au démarrage ; envois par lots fusionnés ; nouvel essai après une panne ; mode dégradé sans écriture si Supabase est injoignable |
 | Foule et chats | 4 | `!vote` et `!parie` avec paiement ; analyse des messages IRC de Twitch ; YouTube avec une API simulée ; signalisation vocale limitée aux pairs autorisés |
 
 ### Performance mesurée
@@ -42,7 +43,20 @@ Le détail est enregistré dans `docs/resultats-e2e.json`.
 - **Limite globale** (serveur limité à 3 connexions pour le test) : la 4e connexion attend, puis entre quand une place se libère.
 - **Aucune erreur JavaScript** dans la console.
 
+## `npm run test:responsive` : 32 / 32 vérifications réussies
+
+Le détail est enregistré dans `docs/resultats-e2e-responsive.json`. Ces tests reproduisent le déploiement réel : le site est construit comme sur Vercel (`build-front.mjs`, toute adresse inconnue renvoie vers `index.html`) et le serveur de jeu tourne séparément, comme sur Render.
+
+- **Build** : réussi avec `GAME_SERVER_URL`, refusé sans.
+- **Sécurité** : CORS autorisé pour le site et refusé pour un autre domaine ; WebSocket accepté depuis le site et depuis le domaine du serveur.
+- **Veille** : quand le serveur dort, l’écran « Démarrage du serveur de jeu » s’affiche, puis la page se charge toute seule au réveil.
+- **6 formats** : 360 × 740, 390 × 844, 820 × 1180, 1180 × 820, 1440 × 900 et 1920 × 1080. Sur chacun, 8 pages et la salle viewer s’affichent sans débordement horizontal, et l’arène s’adapte à l’écran (joystick tactile sur les écrans tactiles).
+- **Gestion** : l’interface de gestion est utilisable sur téléphone et sur tablette. Un défaut corrigé grâce à ce test : sur téléphone, les noms des joueurs disparaissaient et les boutons dépassaient de l’écran.
+- **OBS** : l’écran OBS en 1920 × 1080 fonctionne depuis le site séparé.
+
 ## Non testé automatiquement (honnêteté)
+
+- **Vrais comptes Vercel, Render et Supabase** : le déploiement est simulé en local, et Supabase est remplacé par une API REST simulée. La première mise en ligne doit être vérifiée avec `/api/status` (voir DEPLOIEMENT.md).
 
 - **Vocal WebRTC avec de vrais micros** : seule la signalisation est testée. Le vocal est désactivé par défaut.
 - **Connexion réelle au chat Twitch** : seule l’analyse des messages est testée. L’environnement de test n’a pas accès à Twitch.
