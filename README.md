@@ -1,4 +1,13 @@
-# StreamArena
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-sombre.png">
+    <img src="docs/img/logo-clair.png" alt="Brouhaha" width="300">
+  </picture>
+</p>
+
+# Brouhaha
+
+> Le joyeux chaos d’une communauté qui joue avec son streamer : 32 jeux, zéro téléchargement, zéro euro.
 
 Plateforme web de **32 jeux multijoueurs** pour streamers Twitch et YouTube et leurs communautés. Elle se joue dans le navigateur, sans téléchargement, et fonctionne à **0 €** : logiciels libres, aucun service payant, aucune clé obligatoire.
 
@@ -49,7 +58,7 @@ Copier `.env.example` en `.env`. Les variables principales :
 | `PORT` | 3000 | Port HTTP et WebSocket |
 | `MAX_CONNECTIONS` | 50 | Limite **globale** de connexions simultanées |
 | `MAX_QUEUE` | 50 | Taille de la file d’attente |
-| `DB_FILE` | `data/streamarena.db` | Base SQLite (profils, classements) |
+| `DB_FILE` | `data/brouhaha.db` | Base SQLite (profils, classements) |
 | `TWITCH_CHAT` | `true` | Lecture anonyme du chat Twitch |
 | `YOUTUBE_API_KEY` | *(vide = désactivé)* | Lecture du chat YouTube (clé Google gratuite, quota limité) |
 | `VOICE_ENABLED` | `false` | Vocal WebRTC pair-à-pair, expérimental |

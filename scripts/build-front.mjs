@@ -1,5 +1,5 @@
 // Build du front pour Vercel : copie public/ dans dist/ et écrit dist/config.js avec l'adresse du serveur de jeu.
-// Variable obligatoire sur Vercel : GAME_SERVER_URL (ex. https://streamarena.onrender.com).
+// Variable obligatoire sur Vercel : GAME_SERVER_URL (ex. https://brouhaha.onrender.com).
 import { cpSync, rmSync, writeFileSync } from 'node:fs';
 
 const url = (process.env.GAME_SERVER_URL || '').trim().replace(/\/+$/, '');

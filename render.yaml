@@ -2,7 +2,7 @@
 # Render → New → Blueprint → choisir ce dépôt. Les variables « sync: false » sont demandées à la création.
 services:
   - type: web
-    name: streamarena
+    name: brouhaha
     runtime: node
     plan: free
     buildCommand: npm install --omit=dev

@@ -14,7 +14,8 @@ img, canvas { display: block; }
 /* ---------- En-tête ---------- */
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 18px; padding: 12px 22px; background: rgba(11,13,20,.86); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -.02em; font-size: 18px; text-decoration: none; }
-.brand .logo { width: 30px; height: 30px; border-radius: 9px; background: conic-gradient(from 200deg, var(--accent), var(--accent2), #f472b6, var(--accent)); display: grid; place-items: center; font-size: 16px; }
+.brand .logo { width: 30px; height: 30px; border-radius: 8px; }
+.brand-accent { background: linear-gradient(90deg, #a78bfa, #f472b6 55%, #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
 .nav a { text-decoration: none; color: var(--muted); padding: 7px 12px; border-radius: 8px; font-weight: 550; font-size: 14px; }
 .nav a:hover, .nav a.active { color: var(--text); background: var(--card); }

@@ -1,4 +1,4 @@
--- StreamArena : schéma Supabase (offre gratuite).
+-- Brouhaha : schéma Supabase (offre gratuite).
 -- À exécuter UNE FOIS : Supabase → SQL Editor → New query → coller ce fichier → Run.
 -- Seul le serveur de jeu (clé secrète) accède à ces tables. RLS est activé sans aucune règle
 -- (« policy ») : les clés publiques (anon / publishable) n'ont donc accès à rien. C'est voulu,

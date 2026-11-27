@@ -42,7 +42,7 @@ L’offre gratuite de Supabase Realtime est limitée à 100 messages par seconde
    | `SUPABASE_SECRET_KEY` | la clé secrète de l’étape 1 |
    | `ALLOWED_ORIGINS` | l’adresse Vercel de l’étape 3 (tu peux la remplir après), par exemple `https://mini-jeux-twitch.vercel.app` |
 
-4. Une fois le déploiement terminé, note l’adresse du serveur (`https://streamarena-xxxx.onrender.com`). Ouvre `…/api/status` : tu dois voir `"persistence":{"state":"supabase"…}`.
+4. Une fois le déploiement terminé, note l’adresse du serveur (`https://brouhaha-xxxx.onrender.com`). Ouvre `…/api/status` : tu dois voir `"persistence":{"state":"supabase"…}`.
 
 ## Étape 3 : Vercel (site)
 

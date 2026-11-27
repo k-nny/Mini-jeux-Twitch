@@ -88,7 +88,7 @@ async function home() {
       feature('📱', 'Mobile et sans micro', 'Joystick tactile, messages rapides et pings : tout se joue sans téléchargement ni micro.'),
       feature('🎓', 'Tutoriels', 'Chaque jeu a sa page « Comment jouer ? » et un tutoriel viewer de 30 secondes, passable.'),
       feature('🛡️', 'Modération', 'Modérateurs délégués, exclusion, bannissement, sourdine, filtre de pseudos, file d’attente.')),
-    h('footer', { class: 'foot' }, 'StreamArena — plateforme auto-hébergée. ', h('a', { href: '/docs', 'data-link': true }, 'Guides'), ' · ', h('a', { href: '/docs/technique', 'data-link': true }, 'Documentation technique')));
+    h('footer', { class: 'foot' }, 'Brouhaha — plateforme auto-hébergée. ', h('a', { href: '/docs', 'data-link': true }, 'Guides'), ' · ', h('a', { href: '/docs/technique', 'data-link': true }, 'Documentation technique')));
 }
 const feature = (ic, t, d) => h('div', { class: 'card feature' }, h('span', { class: 'ic' }, ic), h('h3', {}, t), h('p', { class: 'muted small' }, d));
 

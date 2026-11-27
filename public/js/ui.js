@@ -45,7 +45,7 @@ export const COMM_COLORS = ['#7c5cff', '#22d3ee', '#f472b6', '#f59e0b', '#22c55e
 export function commColor(slug, list) { const i = Math.max(0, (list || []).indexOf(slug)); return COMM_COLORS[i % COMM_COLORS.length]; }
 
 export function fmtDate(ms) { return new Date(ms).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); }
-export function setTitle(t) { document.title = t ? `${t} · StreamArena` : 'StreamArena — jeux pour streamers et leurs communautés'; }
+export function setTitle(t) { document.title = t ? `${t} · Brouhaha` : 'Brouhaha — jeux pour streamers et leurs communautés'; }
 
 // append/prepend ignorent null, undefined et false (rendu conditionnel plus simple)
 for (const m of ['append', 'prepend']) {

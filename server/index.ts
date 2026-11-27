@@ -14,7 +14,7 @@ export const config = {
   host: env.HOST ?? '0.0.0.0',
   maxConnections: Number(env.MAX_CONNECTIONS ?? 50),
   maxQueue: Number(env.MAX_QUEUE ?? 50),
-  dbFile: env.DB_FILE ?? 'data/streamarena.db',
+  dbFile: env.DB_FILE ?? 'data/brouhaha.db',
   voiceEnabled: env.VOICE_ENABLED === 'true',
   twitchChat: env.TWITCH_CHAT !== 'false',
   youtubeApiKey: env.YOUTUBE_API_KEY ?? '',
@@ -89,7 +89,7 @@ export async function startServer(cfg = config) {
     ws.on('close', () => { clearInterval(hb); platform.close(conn); });
   });
 
-  server.listen(cfg.port, cfg.host, () => console.log(`StreamArena prêt sur http://localhost:${cfg.port} — limite ${cfg.maxConnections} connexions, vocal ${cfg.voiceEnabled ? 'activé' : 'désactivé'}, données ${sync ? `Supabase (${sync.state})` : 'SQLite locale'}, ${GAMES.length} jeux.`));
+  server.listen(cfg.port, cfg.host, () => console.log(`Brouhaha prêt sur http://localhost:${cfg.port} — limite ${cfg.maxConnections} connexions, vocal ${cfg.voiceEnabled ? 'activé' : 'désactivé'}, données ${sync ? `Supabase (${sync.state})` : 'SQLite locale'}, ${GAMES.length} jeux.`));
   // Render envoie SIGTERM avant la mise en veille : on vide la file Supabase avant de quitter.
   let stopping = false;
   const stop = async () => { if (stopping) return; stopping = true; await sync?.close().catch(() => {}); process.exit(0); };

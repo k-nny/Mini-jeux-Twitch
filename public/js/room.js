@@ -306,7 +306,7 @@ export async function obsPage(app, slug, key) {
   const headBox = h('div'); const result = h('div'); const gvHost = h('div'); const crowdBox = h('div');
   wrap.append(headBox, result, gvHost, crowdBox);
   let gv = null; let gameId = ''; let room = null; let lastView = null;
-  const idle = (name) => { gv?.destroy(); gv = null; gameId = ''; headBox.innerHTML = ''; result.innerHTML = ''; crowdBox.innerHTML = ''; gvHost.innerHTML = ''; gvHost.append(h('div', { class: 'obs-idle' }, h('div', {}, h('div', { style: 'font-size:60px' }, '🎮'), h('h1', {}, `${name} prépare une partie…`), h('p', { class: 'muted' }, 'StreamArena')))); };
+  const idle = (name) => { gv?.destroy(); gv = null; gameId = ''; headBox.innerHTML = ''; result.innerHTML = ''; crowdBox.innerHTML = ''; gvHost.innerHTML = ''; gvHost.append(h('div', { class: 'obs-idle' }, h('div', {}, h('img', { src: '/favicon.svg', alt: '', width: 96, height: 96, style: 'margin:0 auto 12px' }), h('h1', {}, `${name} prépare une partie…`), h('p', { class: 'muted' }, 'Brouhaha')))); };
   const offs = [
     on('obs.idle', (m) => idle(m.streamer)),
     on('room', (m) => {
