@@ -73,4 +73,9 @@ export function cbColor(c) {
   const out = '#' + [rr, gg, bb].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('') + alpha;
   cbCache.set(c, out); return out;
 }
-export function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = () => rej(new Error('Chargement impossible : ' + src)); document.head.append(s); }); }
+// Une seule promesse par script : un second appel attend la fin du même chargement (sinon la bibliothèque n'est pas encore prête).
+const scripts = new Map();
+export function loadScript(src) {
+  if (!scripts.has(src)) scripts.set(src, new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = () => { scripts.delete(src); rej(new Error('Chargement impossible : ' + src)); }; document.head.append(s); }));
+  return scripts.get(src);
+}

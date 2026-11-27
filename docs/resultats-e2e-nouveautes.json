@@ -16,7 +16,7 @@
  },
  {
   "test": "widget OBS « rejoindre » : QR code et code de la salle",
-  "ok": false,
+  "ok": true,
   "detail": ""
  },
  {
@@ -42,7 +42,7 @@
  {
   "test": "clip : vidéo WebM téléchargée",
   "ok": true,
-  "detail": "67 Ko"
+  "detail": "70 Ko"
  },
  {
   "test": "mode soirée : programme affiché, premier jeu lancé",
