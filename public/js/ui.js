@@ -53,6 +53,15 @@ for (const m of ['append', 'prepend']) {
   Element.prototype[m] = function (...nodes) { return orig.apply(this, nodes.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false)); };
 }
 
+// ---------- Effets réservés au créateur : couleur holographique, aura arc-en-ciel ----------
+/** Couleur de remplissage d'un canevas : « fx:holo » donne un dégradé qui tourne avec le temps. */
+export function fxFill(ctx, c, x, y, r) {
+  if (c === 'fx:holo') { const t = performance.now() / 900; const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); for (let i = 0; i <= 4; i++) g.addColorStop(i / 4, `hsl(${(t * 60 + i * 72) % 360} 90% 62%)`); return g; }
+  if (c === 'fx:rainbow') { const t = performance.now() / 600; return `hsl(${(t * 60) % 360} 95% 60%)`; }
+  return c;
+}
+export const fxCss = (c) => (c === 'fx:holo' ? 'linear-gradient(135deg,#f472b6,#a78bfa,#22d3ee,#a3e635,#fbbf24)' : c === 'fx:rainbow' ? 'conic-gradient(#f43f5e,#f59e0b,#84cc16,#22d3ee,#8b5cf6,#f43f5e)' : c);
+
 // ---------- Accessibilité : mode daltonien (rouge/vert → orange/bleu) ----------
 const cbCache = new Map();
 export function cbColor(c) {

@@ -63,6 +63,7 @@ export class SupabaseSync {
         return counts;
       } catch (e: any) {
         this.lastError = String(e?.message ?? e);
+        if (/42501|permission denied/i.test(this.lastError)) this.migrationHint = 'Droits manquants : exécute supabase/migrations/005_grants.sql dans le SQL Editor de Supabase, puis redémarre le service Render.';
         console.error(`[supabase] hydratation impossible (essai ${i}/${attempts}) : ${this.lastError}`);
         if (i < attempts) await new Promise((r) => setTimeout(r, delayMs * i));
       }
@@ -94,7 +95,8 @@ export class SupabaseSync {
           const r = await this.fetcher(`${this.url}/rest/v1/${t}?on_conflict=${conflict}`, { method: 'POST', headers: this.headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(batch.map(([, row]) => lower(row))) });
           if (!r.ok) {
             const body = (await r.text()).slice(0, 200);
-            if (/PGRST204|column/i.test(body)) this.migrationHint = 'Colonnes manquantes dans Supabase : exécute supabase/migrations/002_progression_twitch.sql.';
+            if (/42501|permission denied/i.test(body)) this.migrationHint = 'Droits manquants : exécute supabase/migrations/005_grants.sql dans Supabase.';
+            else if (/PGRST204|column/i.test(body)) this.migrationHint = 'Colonnes manquantes dans Supabase : exécute supabase/migrations/002_progression_twitch.sql.';
             throw new Error(`${t} : HTTP ${r.status} ${body}`);
           }
           // ne retirer que si la ligne n'a pas été remodifiée entre-temps

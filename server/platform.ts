@@ -6,7 +6,7 @@ import type { Game, Result } from './games/types.ts';
 import { TwitchChat, type TwitchEvent, type TwitchBadge } from './chat/twitch.ts';
 import { TwitchApi, type TwitchAuth } from './chat/twitch-api.ts';
 import { Bandwidth } from './bandwidth.ts';
-import { ACHIEVEMENTS, CATALOG, levelOf, sanitizeLook, xpForLevel, MAX_LEVEL } from './progress.ts';
+import { ACHIEVEMENTS, CATALOG, levelOf, sanitizeLook, xpForLevel, MAX_LEVEL, CREATOR_LOOK, titleLabel } from './progress.ts';
 import { DEFAULT_STREAMER_SETTINGS, type StreamerSettings, type Account, checkPassword, validUsername } from './db.ts';
 import { YouTubeChat } from './chat/youtube.ts';
 import { allow, filterText } from './moderation.ts';
@@ -170,7 +170,7 @@ export class Platform implements Hub {
         case 'viewer.look': {
           if (!conn.token) return reply({ error: 'Session invalide.' });
           const v = this.store.viewer(conn.token);
-          const look = sanitizeLook(msg.look || {}, levelOf(v.xp), v.badges);
+          const look = sanitizeLook(msg.look || {}, levelOf(v.xp), this.badgesWithCreator(v));
           this.store.setLook(conn.token, look);
           for (const r of this.rooms.values()) { const mem = r.members.get('v:' + conn.token); if (mem) { mem.look = look; r.markRoom(); } }
           return reply({ ok: this.progressOf(conn.token) });
@@ -327,16 +327,21 @@ export class Platform implements Hub {
   saver(profileId: string) { return (a: TwitchAuth | null) => { this.store.setTwitchAuth(profileId, a); const p = this.store.profileById(profileId); if (p) this.syncProfile(p); }; }
   syncProfile(p: Profile) { for (const r of this.rooms.values()) { if (r.host.id === p.id) r.host = p; const co = r.cohosts.get(p.id); if (co) co.profile = p; } }
   settingsView(p: Profile) { const st = this.store.streamerSettings(p); return { ...st, discordWebhook: st.discordWebhook ? st.discordWebhook.replace(/\/[\w-]+$/, '/••••••') : '', hasDiscord: !!st.discordWebhook, contentGames: CONTENT_GAMES }; }
+  /** Badges d'un viewer, plus « createur » si son compte Twitch vérifié est celui du créateur. */
+  badgesWithCreator(v: { badges: string[]; twitchLogin?: string }) { return this.isCreator(v.twitchLogin) ? [...v.badges, 'createur'] : v.badges; }
   progressOf(token: string) {
     const pr = this.store.progress(token);
+    if (this.isCreator(pr.twitch)) pr.badges = [...pr.badges, 'createur'];
     const cat = Object.fromEntries(Object.entries(CATALOG).map(([k, items]) => [k, items.map((it) => ({ ...it, unlocked: it.badge ? pr.badges.includes(it.badge) : pr.level >= (it.lvl ?? 1) }))]));
     const ach = ACHIEVEMENTS.map(({ test, ...a }) => ({ ...a, got: pr.badges.includes(a.id) }));
     return { ...pr, catalog: cat, achievements: ach, maxLevel: MAX_LEVEL, nextLevels: [pr.level + 1, pr.level + 2].filter((l) => l <= MAX_LEVEL).map((l) => ({ level: l, xp: xpForLevel(l) })), creator: this.isCreator(pr.twitch), twitchConnect: !!this.twitchApi };
   }
   lookOf(memberId: string) {
-    if (memberId.startsWith('v:')) return this.store.viewer(memberId.slice(2)).look;
-    if (memberId.startsWith('tw:')) return this.store.viewer(memberId).look;
-    return undefined;
+    const t = memberId.startsWith('v:') ? memberId.slice(2) : memberId.startsWith('tw:') ? memberId : '';
+    if (!t) return undefined;
+    const v = this.store.viewer(t);
+    if (memberId.startsWith('tw:') && this.isCreator(memberId.slice(3)) && !v.look.color.startsWith('fx:')) return CREATOR_LOOK; // créateur jouant depuis le chat
+    return sanitizeLook(v.look, levelOf(v.xp), this.badgesWithCreator(v)); // revérifié : un élément réservé n'est jamais affiché sans le droit
   }
   levelUp(_id: string, before: number, after: number) { const a = levelOf(before), b = levelOf(after); return b > a ? { from: a, to: b } : null; }
   achievementLabel(id: string) { const a = ACHIEVEMENTS.find((x) => x.id === id); return a ? `${a.icon} ${a.label}` : id; }

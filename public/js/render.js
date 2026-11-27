@@ -1,5 +1,5 @@
 // Rendu générique des vues de jeu envoyées par le serveur, avec mise à jour en place (pas de reconstruction à chaque image).
-import { h, esc, cbColor } from './ui.js';
+import { h, esc, cbColor, fxFill, fxCss } from './ui.js';
 import { clock } from './net.js';
 
 const bgCache = new Map(); // décors fixes envoyés une seule fois par le serveur (partagé entre instances)
@@ -73,7 +73,7 @@ function makeWidget(w, act, opts) {
       return { el, update: (w) => c(w, () => {
         const sp = new Map((w.special || []).map((s) => [s.pos, s])); const marks = new Map();
         for (const m of w.marks) { if (!marks.has(m.pos)) marks.set(m.pos, []); marks.get(m.pos).push(m); }
-        el.innerHTML = `<div class="track">${Array.from({ length: w.cells }, (_, i) => { const s = sp.get(i); const ms = marks.get(i) || []; return `<div class="c" style="${s ? `background:${s.c}33;border-color:${s.c}` : ''}" title="${s ? esc(s.label) : ''}">${s ? esc(s.label) : i}<div class="m">${ms.slice(0, 4).map((m) => `<span style="background:${m.me ? '#fff;color:#000' : cbColor(m.c) || 'var(--gc)'}">${esc(m.label)}</span>`).join('')}${ms.length > 4 ? `<span>+${ms.length - 4}</span>` : ''}</div></div>`; }).join('')}</div>`;
+        el.innerHTML = `<div class="track">${Array.from({ length: w.cells }, (_, i) => { const s = sp.get(i); const ms = marks.get(i) || []; return `<div class="c" style="${s ? `background:${s.c}33;border-color:${s.c}` : ''}" title="${s ? esc(s.label) : ''}">${s ? esc(s.label) : i}<div class="m">${ms.slice(0, 4).map((m) => `<span style="background:${m.me ? '#fff;color:#000' : fxCss(cbColor(m.c)) || 'var(--gc)'}">${esc(m.label)}</span>`).join('')}${ms.length > 4 ? `<span>+${ms.length - 4}</span>` : ''}</div></div>`; }).join('')}</div>`;
       }) };
     }
     case 'grid': return gridWidget(w, act);
@@ -162,15 +162,16 @@ function arenaWidget(w0, act, opts) {
     if (w.bgKey && w.bgEnts) bgCache.set(w.bgKey, w.bgEnts);
     const allEnts = w.bgKey ? [...(bgCache.get(w.bgKey) || []), ...w.ents] : w.ents;
     for (const e of allEnts) {
-      ctx.globalAlpha = e.alpha ?? 1; ctx.fillStyle = cbColor(e.c); ctx.beginPath();
+      ctx.globalAlpha = e.alpha ?? 1; ctx.fillStyle = fxFill(ctx, cbColor(e.c), e.x, e.y, e.r); ctx.beginPath();
       const r = e.r;
       if (e.shape === 'square') ctx.rect(e.x - r, e.y - r, r * 2, r * 2);
       else if (e.shape === 'diamond') { ctx.moveTo(e.x, e.y - r); ctx.lineTo(e.x + r, e.y); ctx.lineTo(e.x, e.y + r); ctx.lineTo(e.x - r, e.y); ctx.closePath(); }
       else if (e.shape === 'tri') { ctx.moveTo(e.x, e.y - r); ctx.lineTo(e.x + r, e.y + r * 0.8); ctx.lineTo(e.x - r, e.y + r * 0.8); ctx.closePath(); }
+      else if (e.shape === 'hex') { for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; ctx.lineTo(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r); } ctx.closePath(); }
       else if (e.shape === 'star') { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5; const rr = i % 2 ? r * 0.45 : r; ctx.lineTo(e.x + Math.cos(a) * rr, e.y + Math.sin(a) * rr); } ctx.closePath(); }
       else ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
       ctx.fill();
-      if (e.ring || e.me) { ctx.strokeStyle = cbColor(e.ring) || '#fff'; ctx.lineWidth = e.me ? 3 : 2.5; ctx.stroke(); }
+      if (e.ring || e.me) { const fx = e.ring?.startsWith?.('fx:'); ctx.strokeStyle = fx ? fxFill(ctx, e.ring) : cbColor(e.ring) || '#fff'; ctx.lineWidth = fx ? 4 : e.me ? 3 : 2.5; if (fx) { ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 12; } ctx.stroke(); ctx.shadowBlur = 0; }
       ctx.globalAlpha = 1;
       if (e.label) { ctx.font = `600 ${e.me ? 14 : 12}px system-ui`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(e.label, e.x, e.y - r - 6); ctx.fillStyle = e.me ? '#fff' : 'rgba(255,255,255,.85)'; ctx.fillText(e.label, e.x, e.y - r - 6); }
     }

@@ -44,7 +44,7 @@ Le service n’est donc jamais coupé par Render, et il n’y a jamais de factur
 ## Étape 1 : Supabase (base de données)
 
 1. Crée un compte sur supabase.com, puis **New project** (région : Europe, par exemple Paris ou Francfort). Note le mot de passe de la base, même s’il ne sert pas ici.
-2. **SQL Editor → New query** : colle le contenu de `supabase/schema.sql`, puis **Run**. Le script crée 4 tables, toutes protégées par RLS : aucune clé publique n’y a accès.
+2. **SQL Editor → New query** : colle le contenu de `supabase/schema.sql`, puis **Run**. Le script crée les tables, toutes protégées par RLS (aucune clé publique n’y a accès), et donne les droits nécessaires à la clé secrète du serveur.
 3. **Project Settings → API Keys** : copie l’**URL du projet** (`https://xxxx.supabase.co`) et une **clé secrète** (`sb_secret_…`, ou à défaut l’ancienne clé `service_role`).
    ⚠️ Cette clé donne tous les droits sur ta base : elle va **uniquement** dans Render. Ne la mets jamais dans Vercel, dans le code ou dans un message.
 
@@ -103,7 +103,7 @@ Elle permet d’**écrire dans le chat** (annonces des parties et des gagnants),
    Une seule application et un seul bot suffisent pour **tous** les streamers. Chacun clique simplement sur « Connecter mon compte Twitch », sinon le bot ne peut pas écrire chez lui ; à défaut, il tape `/mod BrouhahaBot` dans son chat. Si le bot ne peut pas écrire, le message part automatiquement depuis le compte du streamer.
 6. Sur le site : **Tableau de bord → Connecter mon compte Twitch**, puis **Envoyer un message de test**.
 
-Si ta base Supabase a été créée avant cette version, exécute aussi une fois les fichiers de `supabase/migrations/` (002, 003 puis 004) dans le **SQL Editor**. Sur une base neuve créée avec `schema.sql`, c’est inutile. Sinon, `/api/status` affiche un message qui le rappelle.
+Si ta base Supabase a été créée avant cette version, exécute aussi une fois les fichiers de `supabase/migrations/` (002, 003, 004 puis 005) dans le **SQL Editor**. Si `/api/status` affiche `permission denied for table …` (code 42501), exécute `005_grants.sql` : les projets Supabase récents ne donnent plus automatiquement les droits sur les tables créées en SQL. Sur une base neuve créée avec `schema.sql`, c’est inutile. Sinon, `/api/status` affiche un message qui le rappelle.
 
 ## Étape 5 : vérification
 

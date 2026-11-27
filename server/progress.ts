@@ -1,7 +1,7 @@
 // Progression des viewers : XP → niveaux, personnage personnalisable, succès (badges).
 // Tout est calculé côté serveur : un viewer ne peut choisir que ce qu'il a réellement débloqué.
 
-export interface Look { color: string; shape: 'circle' | 'square' | 'tri' | 'diamond' | 'star'; acc: string; ring: string; title: string; badge: string; }
+export interface Look { color: string; shape: 'circle' | 'square' | 'tri' | 'diamond' | 'star' | 'hex'; acc: string; ring: string; title: string; badge: string; }
 export interface Stats { streak: number; bestStreak: number; played: Record<string, number>; won: Record<string, number>; podiums: number; }
 export const DEFAULT_LOOK: Look = { color: '#22c55e', shape: 'circle', acc: '', ring: '', title: 'recrue', badge: '' };
 export const emptyStats = (): Stats => ({ streak: 0, bestStreak: 0, played: {}, won: {}, podiums: 0 });
@@ -23,25 +23,29 @@ export const CATALOG: Record<'color' | 'shape' | 'acc' | 'ring' | 'title', Item[
     { id: '#22c55e', label: 'Vert', lvl: 1 }, { id: '#3b82f6', label: 'Bleu', lvl: 1 }, { id: '#ef4444', label: 'Rouge', lvl: 1 }, { id: '#eab308', label: 'Jaune', lvl: 1 },
     { id: '#a855f7', label: 'Violet', lvl: 2 }, { id: '#ec4899', label: 'Rose', lvl: 3 }, { id: '#14b8a6', label: 'Turquoise', lvl: 4 }, { id: '#f8fafc', label: 'Blanc', lvl: 5 },
     { id: '#84cc16', label: 'Citron', lvl: 7 }, { id: '#6366f1', label: 'Indigo', lvl: 9 }, { id: '#111827', label: 'Nuit', lvl: 12 }, { id: '#fbbf24', label: 'Or', lvl: 15 },
+    { id: 'fx:holo', label: 'Holographique', badge: 'createur' },
   ],
   shape: [
     { id: 'circle', label: 'Rond', lvl: 1 }, { id: 'square', label: 'Carré', lvl: 2 }, { id: 'tri', label: 'Triangle', lvl: 4 },
     { id: 'diamond', label: 'Diamant', lvl: 6 }, { id: 'star', label: 'Étoile', lvl: 10 },
+    { id: 'hex', label: 'Hexagone', badge: 'createur' },
   ],
   acc: [
     { id: '', label: 'Aucun', lvl: 1 }, { id: '🧢', label: 'Casquette', lvl: 2 }, { id: '🎩', label: 'Haut-de-forme', lvl: 3 }, { id: '🕶️', label: 'Lunettes', lvl: 5 },
     { id: '🎧', label: 'Casque audio', lvl: 6 }, { id: '🐱', label: 'Chat', lvl: 8 }, { id: '⭐', label: 'Étoile', lvl: 10 }, { id: '💎', label: 'Diamant', lvl: 15 },
     { id: '🐉', label: 'Dragon', lvl: 20 }, { id: '🔥', label: 'Flamme', badge: 'serie3' }, { id: '🏆', label: 'Trophée', badge: 'champion' }, { id: '🧭', label: 'Boussole', badge: 'explorateur' },
-    { id: '🎉', label: 'Confettis', badge: 'soiree' },
+    { id: '🎉', label: 'Confettis', badge: 'soiree' }, { id: '🔱', label: 'Trident du créateur', badge: 'createur' },
   ],
   ring: [
     { id: '', label: 'Aucune', lvl: 1 }, { id: '#ffffff', label: 'Halo blanc', lvl: 5 }, { id: '#22d3ee', label: 'Néon', lvl: 8 },
     { id: '#fbbf24', label: 'Aura dorée', lvl: 12 }, { id: '#f472b6', label: 'Aura rose', badge: 'centurion' },
+    { id: 'fx:rainbow', label: 'Aura du créateur', badge: 'createur' },
   ],
   title: [
     { id: 'recrue', label: 'Recrue', lvl: 1 }, { id: 'habitue', label: 'Habitué·e', lvl: 3 }, { id: 'stratege', label: 'Stratège', lvl: 5 },
     { id: 'veteran', label: 'Vétéran·e', lvl: 8 }, { id: 'champion', label: 'Champion·ne', lvl: 12 }, { id: 'legende', label: 'Légende', lvl: 18 },
     { id: 'mythe', label: 'Mythe', lvl: 25 }, { id: 'imbattable', label: 'Imbattable', badge: 'serie3' }, { id: 'globetrotter', label: 'Globe-trotteur·se', badge: 'globetrotter' },
+    { id: 'createur', label: 'Créateur de Brouhaha', badge: 'createur' },
   ],
 };
 export const titleLabel = (id: string) => CATALOG.title.find((t) => t.id === id)?.label ?? 'Recrue';
@@ -91,6 +95,9 @@ export function afterMatch(prev: { games: number; wins: number; stats: Stats; ba
   const fresh = ACHIEVEMENTS.filter((a) => !prev.badges.includes(a.id) && a.test({ games, wins, stats, total })).map((a) => a.id);
   return { stats, badges: [...prev.badges, ...fresh], fresh };
 }
+
+/** Ensemble réservé au créateur de la plateforme (badge « createur », attribué uniquement à CREATOR_TWITCH vérifié). */
+export const CREATOR_LOOK: Look = { color: 'fx:holo', shape: 'hex', acc: '🔱', ring: 'fx:rainbow', title: 'createur', badge: '' };
 
 /** Jeux où l'apparence choisie s'applique (aucun rôle caché, aucune couleur porteuse de sens). */
 export const COSMETIC_GAMES: Record<string, 'full' | 'accent'> = {

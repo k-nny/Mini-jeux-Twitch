@@ -299,7 +299,7 @@ export class Room {
     for (const p of participants) {
       const mem = this.members.get(p.id); if (!mem) continue;
       const icons = iconsOf(mem);
-      if (p.isStreamer) { decor.set(p.id, { prefix: icons || '👑', ring: '#fbbf24', mode: mode ? 'streamer' : 'streamer' }); continue; }
+      if (p.isStreamer) { decor.set(p.id, { prefix: mem.creator ? `${icons}🔱` : icons || '👑', ring: mem.creator ? 'fx:rainbow' : '#fbbf24', mode: 'streamer' }); continue; }
       if (p.id.startsWith('b:')) continue;
       if (!mode) continue; // jeux à rôles cachés : aucune apparence ajoutée (elle trahirait les joueurs)
       const look = this.hub.lookOf?.(p.id);
@@ -348,7 +348,7 @@ export class Room {
       counts: { members: members.filter((m) => m.conns > 0).length, players: members.filter((m) => m.wantsToPlay && m.conns > 0).length, max: meta.maxPlayers },
       me: { memberId: c.memberId, name: me?.name, icons: me ? iconsOf(me) : '', level: me?.level ?? 1, role: c.role, perms, isHost: this.isHost(c), isCohost: !!c.profile && this.cohosts.has(c.profile.id), playing: !!part, wantsToPlay: !!me?.wantsToPlay, community: me?.community, points: me?.points ?? 0, mutedText: !!me?.mutedText, modName: c.modId ? this.mods.get(c.modId)?.name : undefined },
       members: manage ? members.map((m) => ({ id: m.id, name: m.name, kind: m.kind, community: m.community, online: m.conns > 0, wantsToPlay: m.wantsToPlay, priority: m.priority, mutedText: m.mutedText, mutedVoice: m.mutedVoice, playing: !!this.match?.participants.some((p) => p.id === m.id) && !this.match?.left.has(m.id), icons: iconsOf(m), level: m.level, supporter: isSupporter(m) })) : undefined,
-      lobby: members.filter((m) => m.conns > 0 && (m.wantsToPlay || m.kind === 'streamer')).sort((a, b) => (b.kind === 'streamer' ? 1 : 0) - (a.kind === 'streamer' ? 1 : 0) || +b.creator - +a.creator || +isSupporter(b) - +isSupporter(a) || b.level - a.level).slice(0, 40).map((m) => ({ name: m.name, icons: iconsOf(m), level: m.level, title: m.look ? titleLabel(m.look.title) : '', acc: m.look?.acc ?? '', color: m.look?.color, streamer: m.kind === 'streamer', creator: m.creator, supporter: isSupporter(m) })),
+      lobby: members.filter((m) => m.conns > 0 && (m.wantsToPlay || m.kind === 'streamer')).sort((a, b) => (b.kind === 'streamer' ? 1 : 0) - (a.kind === 'streamer' ? 1 : 0) || +b.creator - +a.creator || +isSupporter(b) - +isSupporter(a) || b.level - a.level).slice(0, 40).map((m) => ({ name: m.name, icons: iconsOf(m), level: m.level, title: m.creator ? 'Créateur de Brouhaha' : m.look ? titleLabel(m.look.title) : '', acc: m.creator ? '🔱' : m.look?.acc ?? '', color: m.creator ? 'fx:holo' : m.look?.color, streamer: m.kind === 'streamer', creator: m.creator, supporter: isSupporter(m) })),
       series: this.series ? { games: this.series.games, idx: this.series.idx, done: this.series.done, autoIn: this.series.autoAt ? Math.max(0, Math.ceil((this.series.autoAt - Date.now()) / 1000)) : 0, standings: [...this.series.scores.entries()].sort((a, b) => b[1].points - a[1].points).slice(0, 20).map(([, v]) => v) } : null,
       nextIn: this.nextAt > Date.now() ? Math.ceil((this.nextAt - Date.now()) / 1000) : 0,
       banner: this.banner && this.banner.until > Date.now() ? this.banner : null,

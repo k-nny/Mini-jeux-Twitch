@@ -1,5 +1,5 @@
 // Pages de salle : viewer, écran de jeu privé du streamer (interface 2), gestion/modération (interface 1), écran public OBS (interface 3).
-import { h, esc, toast, errToast, copyField, setTitle, commColor, modal, loadScript } from './ui.js';
+import { h, esc, toast, errToast, copyField, setTitle, commColor, modal, loadScript, fxCss } from './ui.js';
 import { on, request, send, session, whenReady, join, leave, clock } from './net.js';
 import { createGameView } from './render.js';
 import { showTutorial, tutorialSeen } from './tutorial.js';
@@ -30,7 +30,7 @@ function seriesCard(room) {
 }
 function lobbyList(room) {
   if (!room.lobby?.length) return null;
-  return h('div', { class: 'lobby-list' }, room.lobby.map((m) => h('span', { class: 'lobby-p' + (m.streamer ? ' streamer' : '') + (m.creator ? ' creator' : '') + (m.supporter ? ' supporter' : ''), title: m.title ? `${m.title} · niveau ${m.level}` : '' }, h('i', { style: `background:${m.color || 'var(--accent)'}` }), m.acc ? m.acc + ' ' : '', nameTag(m.icons, m.name), m.streamer ? null : h('small', {}, ` niv. ${m.level}`))));
+  return h('div', { class: 'lobby-list' }, room.lobby.map((m) => h('span', { class: 'lobby-p' + (m.streamer ? ' streamer' : '') + (m.creator ? ' creator' : '') + (m.supporter ? ' supporter' : ''), title: m.title ? `${m.title} · niveau ${m.level}` : '' }, h('i', { style: `background:${fxCss(m.color) || 'var(--accent)'}` }), m.acc ? m.acc + ' ' : '', m.creator ? h('b', { class: 'creator-name' }, nameTag(m.icons, m.name)) : nameTag(m.icons, m.name), m.creator ? h('small', { class: 'creator-title' }, ' · Créateur de Brouhaha') : m.streamer ? null : h('small', {}, ` niv. ${m.level}`))));
 }
 
 const PERM_LABELS = { start: 'Lancer / pause / arrêt', settings: 'Jeu et paramètres', players: 'Gérer les joueurs', moderate: 'Modérer', events: 'Déclencher des événements', private: 'Voir les infos privées du principal', voice: 'Modérer le vocal' };
@@ -60,7 +60,7 @@ function roomHead(room, mode) {
 function chatPanel(room, state) {
   const g = gameById(room.gameId);
   const msgs = h('div', { class: 'msgs' });
-  for (const m of room.chat) msgs.append(h('div', { class: 'msg ' + (m.scope === 'system' ? 'system' : m.scope === 'team' ? 'team' : '') }, m.scope === 'system' ? m.text : [h('b', { style: `color:${commColor(m.community, room.communities)}` }, nameTag(m.icons, m.name)), ' ', m.quick ? h('i', {}, m.text) : m.text]));
+  for (const m of room.chat) msgs.append(h('div', { class: 'msg ' + (m.scope === 'system' ? 'system' : m.scope === 'team' ? 'team' : '') }, m.scope === 'system' ? m.text : [h('b', { class: m.icons?.includes('🛠️') ? 'creator-name' : '', style: m.icons?.includes('🛠️') ? '' : `color:${commColor(m.community, room.communities)}` }, nameTag(m.icons, m.name)), ' ', m.quick ? h('i', {}, m.text) : m.text]));
   const inp = h('input', { placeholder: room.me.mutedText ? 'Tu es en sourdine' : room.me.playing && g.realtime ? 'Écrire (parlé dans le jeu pour certains jeux)…' : 'Écrire un message…', maxlength: 200, disabled: room.me.mutedText, value: state.draft || '' });
   inp.oninput = () => (state.draft = inp.value);
   const team = h('input', { type: 'checkbox', checked: !!state.team, onchange: (e) => (state.team = e.target.checked) });

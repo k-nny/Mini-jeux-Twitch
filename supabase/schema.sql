@@ -89,3 +89,11 @@ alter table public.accounts enable row level security;
 revoke all on public.profiles, public.viewers, public.matches, public.results, public.usage, public.meta, public.accounts from anon, authenticated;
 
 -- Mise à jour d'une base créée avec une version précédente : voir supabase/migrations/.
+
+-- Droits du serveur (voir migrations/005_grants.sql)
+grant usage on schema public to service_role;
+grant select, insert, update, delete on
+  public.profiles, public.viewers, public.matches, public.results,
+  public.usage, public.meta, public.accounts
+to service_role;
+grant usage, select on all sequences in schema public to service_role;

@@ -440,3 +440,26 @@ test('changement de pseudo du compte (unique, filtré, appliqué dans la salle)'
   assert.equal(P.p.store.accountByName('beta'), undefined);
   assert.equal(b.req('account.login', { username: 'gamma', password: 'motdepasse123' }).error, undefined);
 });
+
+test('ensemble du créateur : réservé au compte Twitch vérifié du créateur, impossible à forcer', () => {
+  const { P, room, vs } = roomWith('arene', 2, { creatorTwitch: 'kennyk' });
+  const want = { color: 'fx:holo', shape: 'hex', acc: '🔱', ring: 'fx:rainbow', title: 'createur' };
+  // un viewer ordinaire (même niveau maximum) ne peut pas le porter
+  P.p.store.addXp(tokenOf(vs[1]), 1e6);
+  const other = vs[1].req('viewer.look', { look: want }).ok.look;
+  assert.ok(other.color !== 'fx:holo' && other.shape !== 'hex' && other.acc !== '🔱' && other.ring !== 'fx:rainbow' && other.title !== 'createur');
+  assert.ok(!vs[1].req('viewer.progress').ok.catalog.shape.find((x: any) => x.id === 'hex').unlocked);
+  // le créateur, une fois son compte Twitch lié et vérifié, peut le porter
+  P.p.store.linkTwitch(tokenOf(vs[0]), '999', 'kennyk');
+  const mine = vs[0].req('viewer.look', { look: want }).ok.look;
+  assert.deepEqual([mine.color, mine.shape, mine.acc, mine.ring, mine.title], ['fx:holo', 'hex', '🔱', 'fx:rainbow', 'createur']);
+  P.p.enrich(room, 'v:' + tokenOf(vs[0]), tokenOf(vs[0]));
+  room.startMatch();
+  const ents = (room.decorate(room.computeView({ kind: 'public', id: '' }))!.widgets.find((w: any) => w.t === 'arena') as any).ents;
+  const me = ents.find((e: any) => e.id === 'v:' + tokenOf(vs[0]));
+  assert.equal(me.c, 'fx:holo'); assert.equal(me.shape, 'hex'); assert.equal(me.ring, 'fx:rainbow'); assert.match(me.label, /^🛠️🔱 /);
+  assert.equal(room.roomFor(vs[1] as any).lobby!.find((x: any) => x.creator)!.title, 'Créateur de Brouhaha');
+  // s'il délie son compte Twitch, l'ensemble ne s'affiche plus
+  P.p.store.unlinkTwitch(tokenOf(vs[0]));
+  assert.notEqual(P.p.lookOf('v:' + tokenOf(vs[0]))!.color, 'fx:holo');
+});

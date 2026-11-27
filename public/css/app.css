@@ -264,3 +264,12 @@ body.obs-widget .topbar, body.obs-widget .toasts { display: none; }
 .wrow .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .twitch-btn { background: #9146ff !important; border-color: #9146ff !important; color: #fff !important; }
+
+/* ---------- Ensemble du créateur ---------- */
+.creator-name { background: linear-gradient(90deg, #f472b6, #a78bfa, #22d3ee, #a3e635, #fbbf24, #f472b6); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: holo 4s linear infinite; font-weight: 800; }
+.creator-title { color: #fbbf24; font-weight: 700; }
+@keyframes holo { to { background-position: 200% 0; } }
+.reduce-motion .creator-name { animation: none; }
+.swatch.ring.fx { border: 3px solid transparent; background: conic-gradient(#f43f5e, #f59e0b, #84cc16, #22d3ee, #8b5cf6, #f43f5e) border-box; -webkit-mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0); }
+.btn.creator-item { border-color: #fbbf24; }
+.lobby-p.creator { background: linear-gradient(90deg, #fbbf2422, #a78bfa22); }
