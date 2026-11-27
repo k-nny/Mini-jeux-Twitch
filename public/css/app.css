@@ -273,3 +273,7 @@ body.obs-widget .topbar, body.obs-widget .toasts { display: none; }
 .swatch.ring.fx { border: 3px solid transparent; background: conic-gradient(#f43f5e, #f59e0b, #84cc16, #22d3ee, #8b5cf6, #f43f5e) border-box; -webkit-mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0); }
 .btn.creator-item { border-color: #fbbf24; }
 .lobby-p.creator { background: linear-gradient(90deg, #fbbf2422, #a78bfa22); }
+
+/* Vocal : niveau du micro */
+.vu { height: 8px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
+.vu-fill { height: 100%; width: 0; background: linear-gradient(90deg, #22c55e, #eab308 70%, #ef4444); transition: width .08s linear; }

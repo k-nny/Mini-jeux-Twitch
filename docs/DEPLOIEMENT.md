@@ -105,6 +105,19 @@ Elle permet d’**écrire dans le chat** (annonces des parties et des gagnants),
 
 Si ta base Supabase a été créée avant cette version, exécute aussi une fois les fichiers de `supabase/migrations/` (002, 003, 004 puis 005) dans le **SQL Editor** — ou d’un coup `mise_a_jour_complete.sql`. Si `/api/status` affiche `permission denied for table …` (code 42501), exécute `005_grants.sql` : les projets Supabase récents ne donnent plus automatiquement les droits sur les tables créées en SQL. Sur une base neuve créée avec `schema.sql`, c’est inutile. Sinon, `/api/status` affiche un message qui le rappelle.
 
+## Étape 4 bis : relais TURN pour le vocal (facultatif, gratuit, sans carte)
+
+Le vocal marche sans rien configurer pour la plupart des joueurs. Le relais TURN sert aux autres (environ 10 à 20 % : 4G, réseaux d’entreprise, certaines box), dont le navigateur ne peut pas se connecter directement.
+
+1. Crée un compte gratuit sur **https://dashboard.metered.ca/signup?tool=turnserver** (offre Open Relay : 20 Go de relais par mois). Ne mets aucune carte bancaire.
+2. Dans le tableau de bord Metered, partie TURN Server, relève :
+   - le **nom de ton application** (ton adresse est `xxx.metered.live` : garde seulement `xxx`) ;
+   - la **clé API TURN**. Ce n’est pas la clé `pk_live_…` du service de signalisation, qui ne sert pas ici.
+3. **Render → ton service → Environment** : ajoute `METERED_TURN_APP` = `xxx` et `METERED_TURN_KEY` = la clé, puis **Save Changes**. Render redéploie tout seul. Ne mets jamais cette clé dans Vercel.
+4. Vérifie `/api/status` : `"voice": { "turn": "metered" }`. Une ligne `error` apparaît si Metered refuse la clé ; le vocal continue alors sans relais.
+
+Le serveur ne transmet les identifiants du relais qu’aux joueurs qui activent leur micro dans une salle où le streamer a ouvert le vocal. 20 Go représentent environ 1 300 heures de voix relayée par mois : seuls les joueurs bloqués passent par le relais.
+
 ## Étape 5 : vérification
 
 - Ouvre l’adresse Vercel sur ton téléphone, ta tablette et ton PC.

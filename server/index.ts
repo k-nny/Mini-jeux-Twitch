@@ -16,11 +16,12 @@ export const config = {
   maxConnections: Number(env.MAX_CONNECTIONS ?? 50),
   maxQueue: Number(env.MAX_QUEUE ?? 50),
   dbFile: env.DB_FILE ?? 'data/brouhaha.db',
-  voiceEnabled: env.VOICE_ENABLED === 'true',
+  voiceEnabled: env.VOICE_ENABLED !== 'false',
   twitchChat: env.TWITCH_CHAT !== 'false',
   youtubeApiKey: env.YOUTUBE_API_KEY ?? '',
   graceMs: Number(env.RECONNECT_GRACE_MS ?? 30_000),
   stunServers: (env.STUN_SERVERS ?? 'stun:stun.l.google.com:19302').split(',').filter(Boolean),
+  turn: { meteredApp: env.METERED_TURN_APP || '', meteredKey: env.METERED_TURN_KEY || '', urls: (env.TURN_URLS || '').split(',').map((x) => x.trim()).filter(Boolean), user: env.TURN_USERNAME || '', pass: env.TURN_CREDENTIAL || '' },
   adminToken: env.ADMIN_TOKEN ?? '',
   roomIdleMs: Number(env.ROOM_IDLE_MS ?? 30 * 60_000),
   // Supabase (facultatif) : la base de travail passe en mémoire et Supabase garde les données.
@@ -135,7 +136,7 @@ ${bot ? ' <button name="action" value="forget" style="padding:10px 16px;border-r
     ws.on('close', () => { clearInterval(hb); platform.close(conn); });
   });
 
-  server.listen(cfg.port, cfg.host, () => console.log(`Brouhaha prêt sur http://localhost:${cfg.port} — limite ${cfg.maxConnections} connexions, vocal ${cfg.voiceEnabled ? 'activé' : 'désactivé'}, données ${sync ? `Supabase (${sync.state})` : 'SQLite locale'}, ${GAMES.length} jeux.`));
+  server.listen(cfg.port, cfg.host, () => console.log(`Brouhaha prêt sur http://localhost:${cfg.port} — limite ${cfg.maxConnections} connexions, vocal ${cfg.voiceEnabled ? (cfg.turn.meteredKey ? 'activé (TURN Metered)' : cfg.turn.urls.length ? 'activé (TURN perso)' : 'activé (STUN seul, sans relais)') : 'désactivé'}, données ${sync ? `Supabase (${sync.state})` : 'SQLite locale'}, ${GAMES.length} jeux.`));
   // Render envoie SIGTERM avant la mise en veille : on vide la file Supabase avant de quitter.
   let stopping = false;
   const stop = async () => { if (stopping) return; stopping = true; try { for (const [sock, prev] of sockets) platform.bandwidth.add(sock.bytesWritten - prev); platform.bandwidth.commit(); } catch {} await sync?.close().catch(() => {}); process.exit(0); };

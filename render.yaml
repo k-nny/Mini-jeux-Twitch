@@ -32,6 +32,11 @@ services:
         sync: false
       - key: TWITCH_CLIENT_SECRET
         sync: false
+      # Facultatif : relais TURN gratuit pour le vocal (metered.ca, Open Relay, sans carte)
+      - key: METERED_TURN_APP
+        sync: false
+      - key: METERED_TURN_KEY
+        sync: false
       # Facultatif : ton pseudo Twitch, pour le badge « Créateur de Brouhaha »
       - key: CREATOR_TWITCH
         sync: false

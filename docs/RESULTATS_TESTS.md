@@ -84,7 +84,7 @@ Les deux autres suites navigateur ont été relancées après ces ajouts : `npm 
 
 - **Vrais comptes Vercel, Render et Supabase** : le déploiement est simulé en local, et Supabase est remplacé par une API REST simulée. La première mise en ligne doit être vérifiée avec `/api/status` (voir DEPLOIEMENT.md).
 
-- **Vocal WebRTC avec de vrais micros** : seule la signalisation est testée. Le vocal est désactivé par défaut.
+- **Vocal avec de vrais micros et le vrai relais TURN** : `tests/e2e_voice.py` connecte 3 navigateurs avec de faux micros sur le réseau local (connexion directe). La qualité du son, l’écho et le passage par le relais TURN de Metered (4G, réseau d’entreprise) n’ont pas été vérifiés : à essayer à 2 ou 3 avant un live.
 - **Connexion réelle au chat Twitch** : seule l’analyse des messages est testée. L’environnement de test n’a pas accès à Twitch.
 - **API YouTube réelle** : simulée dans les tests, faute de clé.
 - **Parties de 50 vrais humains** : la charge est simulée par de fausses connexions sur le vrai code serveur. L’équilibrage fin des jeux demandera des sessions réelles.

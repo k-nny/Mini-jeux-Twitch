@@ -129,7 +129,7 @@
 
 | Fonctionnalité | État | Raison |
 | --- | --- | --- |
-| Vocal WebRTC | **Désactivé par défaut**, expérimental (`VOICE_ENABLED=true`) | Il n’existe pas de serveur TURN gratuit et fiable. Sans TURN, environ 10 à 20 % des connexions (réseaux d’entreprise, 4G) n’aboutissent pas. Non testé avec de vrais micros. Maillage limité à 6 pairs. |
+| Vocal WebRTC (audio seul, pair-à-pair) | Fait. Le streamer l’active salle par salle. Règles par jeu : proximité avec volume selon la distance, équipes, fréquences, éliminés à part, streamer à part dans les jeux « streamer contre viewers ». Test du micro, niveau sonore, volume par joueur, coupure par la modération. Relais TURN gratuit (Open Relay de Metered, 20 Go/mois, sans carte) si `METERED_TURN_APP` et `METERED_TURN_KEY` sont configurés | Testé dans le navigateur avec de faux micros sur réseau local (3 joueurs connectés entre eux). Pas encore essayé avec de vrais micros ni à travers le relais TURN. Chaque joueur entend au plus 8 personnes. Sans TURN, environ 10 à 20 % des joueurs (4G, entreprise) ne se connectent pas. |
 | Chat YouTube | Désactivé sans `YOUTUBE_API_KEY` | La clé est gratuite, mais il faut créer un projet Google Cloud ; le quota gratuit est limité (≈ 10 000 unités par jour). |
 | Écrire dans le chat Twitch | **Implémenté, désactivé par défaut** | Nécessite une application Twitch gratuite, une seule pour toute la plateforme (voir DEPLOIEMENT.md). Les messages partent du compte bot de la plateforme (badge « Chat Bot ») s’il est connecté, sinon du compte du streamer. |
 | Se connecter au site avec Twitch | Non (volontaire) | Twitch sert à vérifier l’identité et les badges, et à écrire dans le chat. La connexion au site reste la clé de profil. |

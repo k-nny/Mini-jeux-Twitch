@@ -20,3 +20,4 @@
 12. **Réactions** : les émojis sous le chat s’envolent sur le stream. Dans le chat Twitch, un message composé d’une seule émote fait pareil.
 13. **Démos** : chaque jeu a une vidéo de démonstration (bouton « 🎬 démo »).
 14. **Confort** : dans les paramètres, mode daltonien, texte agrandi, animations réduites, sons et musique.
+15. **Vocal** (si le streamer l’a activé) : dans la salle, « Tester mon micro », puis « Activer mon micro ». Selon le jeu, tu entends les joueurs proches de toi, ton équipe, ou tout le monde. Éliminé, tu ne parles plus qu’aux autres éliminés. Un curseur règle le volume de chaque joueur. Mets un casque pour éviter l’écho. Le vocal n’est jamais diffusé sur le stream.

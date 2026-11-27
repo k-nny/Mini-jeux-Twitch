@@ -463,3 +463,96 @@ test('ensemble du créateur : réservé au compte Twitch vérifié du créateur,
   P.p.store.unlinkTwitch(tokenOf(vs[0]));
   assert.notEqual(P.p.lookOf('v:' + tokenOf(vs[0]))!.color, 'fx:holo');
 });
+
+// ---------- Vocal : règles par jeu, relais TURN ----------
+import { IceProvider } from '../server/turn.ts';
+import { policyVoice, VOICE_POLICY, MAX_PEERS } from '../server/voice-policy.ts';
+
+describe('Vocal par mini-jeu', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  function voiceRoom(gameId: string, n: number) {
+    const x = roomWith(gameId, n);
+    x.hm.req('room.settings', { roomSettings: { voice: true } });
+    for (const v of x.vs) v.req('voice.on', { on: true });
+    return x;
+  }
+  test('proximité (Arène) : on entend les voisins, pas les joueurs loin ; volume selon la distance ; éliminés à part', () => {
+    const { room, hm, vs } = voiceRoom('arene', 4);
+    hm.req('room.start');
+    const s: any = room.match!.state; const ids = vs.map((v) => v.last('view').me);
+    const place = (id: string, x: number, y: number) => Object.assign(s.blobs.get(id), { x, y });
+    place(ids[0], 100, 100); place(ids[1], 150, 100); place(ids[2], 1000, 700); place(ids[3], 120, 110);
+    const a = room.voicePeersOf(ids[0]);
+    assert.equal(a.channel, 'proximite');
+    assert.ok(a.peers.some((p) => p.id === ids[1]) && !a.peers.some((p) => p.id === ids[2]));
+    assert.ok(a.peers.find((p) => p.id === ids[3])!.gain >= a.peers.find((p) => p.id === ids[1])!.gain, 'plus près = plus fort');
+    assert.equal(a.peers[0].name.startsWith('Viewer'), true);
+    s.blobs.get(ids[3]).alive = false; s.blobs.get(ids[2]).alive = false;
+    assert.equal(room.voicePeersOf(ids[3]).channel, 'morts');
+    assert.deepEqual(room.voicePeersOf(ids[3]).peers.map((p) => p.id), [ids[2]], 'les éliminés se parlent entre eux');
+    assert.ok(!room.voicePeersOf(ids[0]).peers.some((p) => p.id === ids[3]));
+  });
+  test('jeu « streamer contre viewers » : les viewers entre eux, le streamer à part', () => {
+    const { room, hm, vs, P, code } = voiceRoom('siege', 3);
+    const st = P.hello(undefined, room.host.secret); st.req('join', { code, as: 'streamer' }); st.req('voice.on', { on: true });
+    hm.req('room.start');
+    const ids = vs.map((v) => v.last('view')?.me).filter(Boolean);
+    assert.equal(policyVoice('siege', room.match!.state, room.match!.participants, ids[0]).channel, 'viewers');
+    const sid = room.match!.participants.find((p) => p.isStreamer)!.id;
+    assert.equal(policyVoice('siege', room.match!.state, room.match!.participants, sid).channel, 'streamers');
+    assert.ok(!room.voicePeersOf(ids[0]).peers.some((p) => p.id === sid));
+  });
+  test('canal partagé : groupes fixes de 9 personnes, toujours réciproques', () => {
+    const { room, vs } = voiceRoom('quiz', 12);
+    const ids = vs.map((v: any) => v.memberId as string);
+    const a = room.voicePeersOf(ids[0]); const z = room.voicePeersOf(ids[11]);
+    assert.equal(a.peers.length, MAX_PEERS); assert.match(a.channel, /^general#1$/); assert.match(z.channel, /^general#2$/);
+    for (const id of ids) for (const p of room.voicePeersOf(id).peers) assert.ok(room.voicePeersOf(p.id).peers.some((q) => q.id === id), 'réciprocité');
+  });
+  test('micro coupé par la modération ou micro non activé : personne ne l’entend', () => {
+    const { room, vs } = voiceRoom('quiz', 3);
+    const ids = vs.map((v: any) => v.memberId as string);
+    room.members.get(ids[1])!.mutedVoice = true;
+    assert.equal(room.voicePeersOf(ids[1]).channel, 'off');
+    assert.ok(!room.voicePeersOf(ids[0]).peers.some((p) => p.id === ids[1]));
+    vs[2].req('voice.on', { on: false });
+    assert.equal(room.voicePeersOf(ids[0]).peers.length, 0);
+  });
+  test('chaque jeu a une règle vocale cohérente (aucune erreur sur un état réel)', () => {
+    let started = 0;
+    for (const g of GAMES) {
+      const { room, hm, vs } = voiceRoom(g.meta.id, Math.max(2, Math.min(4, g.meta.minPlayers)));
+      if (hm.req('room.start').error) continue;
+      if (!room.match) continue;
+      started++;
+      for (const p of room.match.participants) { const v = room.voiceSpec(p.id); assert.equal(typeof v.channel, 'string', g.meta.id); }
+      for (const v of vs) { const id = (v as any).memberId; assert.doesNotThrow(() => room.voicePeersOf(id), g.meta.id); }
+    }
+    assert.ok(started >= 25, `seulement ${started} jeux lancés`);
+    for (const id of Object.keys(VOICE_POLICY)) assert.ok(GAMES.some((g) => g.meta.id === id), `politique pour un jeu inconnu : ${id}`);
+  });
+  test('activer son micro renvoie les serveurs STUN/TURN', async () => {
+    const { vs } = voiceRoom('quiz', 1);
+    await sleep(5);
+    const r = [...vs[0].msgs].reverse().find((m) => m.t === 'reply' && m.ok?.ice);
+    assert.ok(Array.isArray(r.ok.ice));
+  });
+});
+
+describe('Relais TURN (Open Relay de Metered, API simulée)', () => {
+  test('récupère les identifiants, les met en cache, et se replie sur STUN en cas de panne', async () => {
+    let calls = 0; let fail = false;
+    const fetcher = async (url: string) => { calls++; assert.match(url, /^https:\/\/brouhaha\.metered\.live\/api\/v1\/turn\/credentials\?apiKey=cle%2Bsecrete$/); if (fail) return { ok: false, status: 500, json: async () => ({}) }; return { ok: true, status: 200, json: async () => [{ urls: 'stun:stun.relay.metered.ca:80' }, { urls: 'turn:global.relay.metered.ca:80', username: 'u', credential: 'c', extra: 'x' }] }; };
+    const ice = new IceProvider({ stun: ['stun:stun.l.google.com:19302'], meteredApp: 'brouhaha', meteredKey: 'cle+secrete' }, fetcher as any);
+    assert.equal(ice.mode, 'metered');
+    const a = await ice.get(1000); assert.equal(a.length, 2); assert.deepEqual(a[1], { urls: 'turn:global.relay.metered.ca:80', username: 'u', credential: 'c' });
+    await ice.get(2000); assert.equal(calls, 1, 'cache');
+    fail = true; const b = await ice.get(1000 + 7 * 3600_000); assert.equal(calls, 2); assert.deepEqual(b, a, 'garde les anciens identifiants'); assert.match(ice.lastError, /HTTP 500/);
+    const none = new IceProvider({ stun: ['stun:x'], meteredApp: 'a.metered.live', meteredKey: 'k' }, (async () => { throw new Error('réseau'); }) as any);
+    assert.deepEqual(await none.get(), [{ urls: ['stun:x'] }]);
+  });
+  test('TURN personnalisé et STUN seul', async () => {
+    assert.deepEqual(await new IceProvider({ stun: [], turnUrls: ['turn:t:3478'], turnUser: 'u', turnPass: 'p' }).get(), [{ urls: ['turn:t:3478'], username: 'u', credential: 'p' }]);
+    const s = new IceProvider({ stun: ['stun:s'] }); assert.equal(s.mode, 'stun'); assert.deepEqual(await s.get(), [{ urls: ['stun:s'] }]);
+  });
+});

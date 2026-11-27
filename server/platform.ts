@@ -6,6 +6,7 @@ import type { Game, Result } from './games/types.ts';
 import { TwitchChat, type TwitchEvent, type TwitchBadge } from './chat/twitch.ts';
 import { TwitchApi, type TwitchAuth } from './chat/twitch-api.ts';
 import { Bandwidth } from './bandwidth.ts';
+import { IceProvider } from './turn.ts';
 import { ACHIEVEMENTS, CATALOG, levelOf, sanitizeLook, xpForLevel, MAX_LEVEL, CREATOR_LOOK, titleLabel } from './progress.ts';
 import { DEFAULT_STREAMER_SETTINGS, type StreamerSettings, type Account, checkPassword, validUsername } from './db.ts';
 import { YouTubeChat } from './chat/youtube.ts';
@@ -13,7 +14,7 @@ import { allow, filterText } from './moderation.ts';
 
 export interface PlatformConfig {
   maxConnections: number; maxQueue: number; dbFile: string; voiceEnabled: boolean; twitchChat: boolean; youtubeApiKey: string;
-  graceMs: number; stunServers: string[]; adminToken: string; roomIdleMs: number;
+  graceMs: number; stunServers: string[]; turn?: { meteredApp?: string; meteredKey?: string; urls?: string[]; user?: string; pass?: string }; adminToken: string; roomIdleMs: number;
   twitchClientId?: string; twitchClientSecret?: string; publicUrl?: string; frontUrl?: string; creatorTwitch?: string; bandwidthBudgetGb?: number; adsenseClient?: string; adsenseSlot?: string; adsenseH5?: boolean;
 }
 
@@ -35,6 +36,7 @@ export class Platform implements Hub {
   twitch?: TwitchChat;
   youtube = new Map<string, YouTubeChat>(); // profileId -> client
   voiceSent = new WeakMap<Conn, string>();
+  ice: IceProvider;
   timers: ReturnType<typeof setInterval>[] = [];
   persistence: () => 'local' | 'supabase' | 'degraded' = () => 'local';
   twitchApi?: TwitchApi;
@@ -46,6 +48,7 @@ export class Platform implements Hub {
   private loginFails = new Map<string, { n: number; until: number }>();
 
   constructor(games: Game[], config: PlatformConfig) {
+    this.ice = new IceProvider({ stun: config.stunServers, meteredApp: config.turn?.meteredApp, meteredKey: config.turn?.meteredKey, turnUrls: config.turn?.urls, turnUser: config.turn?.user, turnPass: config.turn?.pass });
     this.config = config;
     this.games = new Map(games.map((g) => [g.meta.id, g]));
     this.store = new Store(config.dbFile);
@@ -151,7 +154,10 @@ export class Platform implements Hub {
         case 'voice.on': {
           if (!this.config.voiceEnabled || !conn.room?.roomSettings.voice) return reply({ error: 'Vocal désactivé sur ce serveur ou dans cette salle.' });
           const mem = conn.memberId ? conn.room.members.get(conn.memberId) : undefined; if (!mem) return reply({ error: 'Rejoins d’abord la salle.' });
-          mem.voiceOn = !!msg.on; return reply({ ok: true });
+          mem.voiceOn = !!msg.on;
+          if (!msg.on) return reply({ ok: true });
+          this.ice.get().then((ice) => reply({ ok: { ice } }), () => reply({ ok: { ice: [] } }));
+          return;
         }
         case 'rtc': {
           const r = conn.room; if (!this.config.voiceEnabled || !r || !conn.memberId) return;
@@ -303,7 +309,7 @@ export class Platform implements Hub {
     return { id: p.id, name: p.name, slug: p.slug, twitch: p.twitch, youtube: p.youtube, tutorialDone: !!p.tutorialDone, ...(withSecret ? { secret: p.secret, obsKey: p.obsKey, twitchConnected: auth ? { login: auth.login, display: auth.display, canWrite: auth.scopes.includes('user:write:chat'), canCheck: auth.scopes.includes('channel:read:subscriptions'), canBot: auth.scopes.includes('channel:bot') } : null, creator: this.isCreator(auth?.login) } : {}), currentRoom: this.currentRoom.get(p.id) && this.rooms.has(this.currentRoom.get(p.id)!) ? this.currentRoom.get(p.id) : null };
   }
   features() {
-    return { persistence: this.persistence(), twitchConnect: !!this.twitchApi, twitchBot: this.twitchApi ? this.twitchBot()?.login ?? null : null, ads: this.config.adsenseClient ? { client: this.config.adsenseClient, slot: this.config.adsenseSlot || '', h5: !!this.config.adsenseH5 } : null, bandwidth: this.bandwidth.stats(), voice: this.config.voiceEnabled, twitchChat: !!this.twitch, youtubeChat: !!this.config.youtubeApiKey, maxConnections: this.capacity.limit, permissions: ALL_PERMS.map((p) => ({ id: p, label: PERM_LABELS[p] })) };
+    return { persistence: this.persistence(), twitchConnect: !!this.twitchApi, twitchBot: this.twitchApi ? this.twitchBot()?.login ?? null : null, ads: this.config.adsenseClient ? { client: this.config.adsenseClient, slot: this.config.adsenseSlot || '', h5: !!this.config.adsenseH5 } : null, bandwidth: this.bandwidth.stats(), voice: this.config.voiceEnabled ? { turn: this.ice.mode, error: this.ice.lastError || undefined } : false, twitchChat: !!this.twitch, youtubeChat: !!this.config.youtubeApiKey, maxConnections: this.capacity.limit, permissions: ALL_PERMS.map((p) => ({ id: p, label: PERM_LABELS[p] })) };
   }
 
   // ---------- Progression, identités, annonces ----------
@@ -564,12 +570,13 @@ export class Platform implements Hub {
   voiceLoop() {
     for (const r of this.rooms.values()) {
       if (!r.roomSettings.voice) continue;
-      for (const c of r.conns) {
+      r.voiceMemo = { spec: new Map(), raw: new Map() };
+      try { for (const c of r.conns) {
         if (!c.memberId || c.role === 'public' || c.role === 'manage') continue;
         const v = r.voicePeersOf(c.memberId);
         const key = JSON.stringify(v);
         if (this.voiceSent.get(c) !== key) { this.voiceSent.set(c, key); c.send({ t: 'voice', ...v }); }
-      }
+      } } finally { r.voiceMemo = null; }
     }
   }
 

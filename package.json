@@ -17,6 +17,7 @@
     "build:front": "node scripts/build-front.mjs",
     "test:responsive": "python3 tests/e2e_responsive.py",
     "test:features": "python3 tests/e2e_features.py",
+    "test:voice": "python3 tests/e2e_voice.py",
     "demos": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/demos/frames.ts /tmp/brouhaha-demos && python3 scripts/demos/record.py /tmp/brouhaha-demos"
   },
   "dependencies": {

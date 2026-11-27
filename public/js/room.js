@@ -3,7 +3,7 @@ import { h, esc, toast, errToast, copyField, setTitle, commColor, modal, loadScr
 import { on, request, send, session, whenReady, join, leave, clock } from './net.js';
 import { createGameView } from './render.js';
 import { showTutorial, tutorialSeen } from './tutorial.js';
-import { Voice } from './voice.js';
+import { Voice, levelMeter } from './voice.js';
 import { GAMES, gameById, prefs, navigate } from './app.js';
 import { play } from './sfx.js';
 import { clipButton } from './clip.js';
@@ -97,14 +97,41 @@ function resultCard(room) {
     room.lastXp?.length ? h('div', { class: 'xp-list' }, h('b', { class: 'small' }, '✨ XP gagnée'), room.lastXp.slice(0, 12).map((x) => h('span', { class: 'tag' }, `${nameTag(x.icons, x.name)} +${x.gained}${x.level ? ` · ${x.level} !` : ''}`))) : null);
 }
 
+const VOICE_MODES = { prox: 'Proximité : tu entends les joueurs proches de toi, plus fort quand ils sont près.', team: 'Par équipe : tu entends ton équipe.', split: 'Les viewers se parlent entre eux, le streamer est à part.', general: 'Tout le monde se parle (par groupes de 9).', custom: 'Règles propres à ce jeu (fréquences, équipes, proximité…).' };
+const CHANNELS = { general: 'Salle d’attente', jeu: 'Partie', proximite: 'Proximité', morts: 'Éliminés', spectateurs: 'Spectateurs', streamers: 'Streamers', viewers: 'Viewers', gardiens: 'Gardiens', station: 'Station', off: 'Coupé' };
+function channelLabel(c) {
+  if (!c) return '—'; const [base, table] = String(c).split('#');
+  const name = CHANNELS[base] ?? (base.startsWith('equipe-') ? `Équipe ${Number(base.slice(7)) + 1 || base.slice(7)}` : base.startsWith('freq') ? `Fréquence ${base.slice(4)}` : base);
+  return table ? `${name} · groupe ${table}` : name;
+}
+function meterBar(getLevel) {
+  const fill = h('div', { class: 'vu-fill' }); const bar = h('div', { class: 'vu', title: 'Niveau de ton micro' }, fill);
+  let wait = 0; const tick = () => { if (!bar.isConnected) { if (bar.dataset.seen || ++wait > 120) return; } else bar.dataset.seen = '1'; fill.style.width = `${Math.round(getLevel() * 100)}%`; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return bar;
+}
+async function micTest(box) {
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false }); } catch (e) { return errToast(e.name === 'NotAllowedError' ? new Error('Micro refusé par le navigateur.') : new Error('Aucun micro détecté.')); }
+  const m = levelMeter(stream); const note = h('div', { class: 'small muted' }, 'Parle : la barre doit bouger. (8 s)');
+  const wrap = h('div', { class: 'grid' }, meterBar(() => m.level()), note); box.append(wrap);
+  setTimeout(() => { m.stop(); stream.getTracks().forEach((t) => t.stop()); wrap.remove(); toast('Test du micro terminé.'); }, 8000);
+}
 function voicePanel(room, state, rerender) {
-  if (!room.voice.enabled) return h('div', { class: 'card small muted' }, '🎙️ Vocal désactivé (', h('a', { href: '/docs/technique', 'data-link': true }, 'pourquoi ?'), '). Messages rapides et chat écrit disponibles.');
+  if (!room.voice.enabled) return h('div', { class: 'card small muted' }, '🎙️ Vocal désactivé dans cette salle (le streamer peut l’activer). Messages rapides et chat écrit disponibles.');
   const v = state.voice;
-  const box = h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🎙️ Vocal (expérimental)'));
-  if (!v?.stream) box.append(h('button', { class: 'btn', onclick: async () => { try { state.voice ??= new Voice(room.me.memberId, room.voice.stun, rerender); await state.voice.enable(); } catch (e) { errToast(e.name === 'NotAllowedError' ? new Error('Micro refusé par le navigateur.') : e); } } }, 'Activer mon micro'));
-  else {
-    box.append(h('div', { class: 'small muted' }, `Canal : ${v.channel} · ${v.peers.size} pair(s) connecté(s) sur ${v.allowed.length} autorisé(s)`), h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => v.setMuted(!v.muted) }, v.muted ? '🔇 Réactiver' : '🎤 Couper mon micro'), h('button', { class: 'btn small ghost', onclick: () => v.disable() }, 'Quitter le vocal')));
-    for (const p of v.allowed) box.append(h('label', { class: 'field' }, `Volume ${p.id === room.me.memberId ? '' : p.id.slice(0, 10)}`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: v.volumes.get(p.id) ?? 1, oninput: (e) => v.setVolume(p.id, Number(e.target.value)) })));
+  const box = h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🎙️ Vocal'), h('div', { class: 'small muted' }, VOICE_MODES[room.voice.mode] ?? VOICE_MODES.general));
+  if (!v?.stream) {
+    box.append(h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => { try { state.voice ??= new Voice(room.me.memberId, rerender); await state.voice.enable(); } catch (e) { errToast(e.name === 'NotAllowedError' ? new Error('Micro refusé par le navigateur.') : e); } } }, 'Activer mon micro'), h('button', { class: 'btn ghost', onclick: () => micTest(box) }, 'Tester mon micro')), h('div', { class: 'small dim' }, '🎧 Mets un casque pour éviter l’écho. Le vocal n’est jamais diffusé sur l’écran OBS.'));
+  } else {
+    const live = v.allowed.filter((p) => v.stateOf(p.id) === 'connected').length;
+    box.append(
+      h('div', { class: 'small' }, h('b', {}, channelLabel(v.channel)), ` · ${live}/${v.allowed.length} connecté(s)`),
+      meterBar(() => (v.muted ? 0 : v.meter?.level() ?? 0)),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => v.setMuted(!v.muted) }, v.muted ? '🔇 Réactiver mon micro' : '🎤 Couper mon micro'), h('button', { class: 'btn small ghost', onclick: () => v.disable() }, 'Quitter le vocal')));
+    if (!v.allowed.length) box.append(h('div', { class: 'small dim' }, v.channel === 'proximite' ? 'Personne à portée : approche-toi des autres joueurs.' : 'Personne d’autre n’a activé son micro dans ce canal.'));
+    for (const p of v.allowed) {
+      const st = v.stateOf(p.id); const dot = st === 'connected' ? '🟢' : st === 'failed' ? '🔴' : '🟡';
+      box.append(h('label', { class: 'field small' }, `${dot} ${p.name ?? p.id.slice(0, 10)}${p.gain < 1 ? ` · ${Math.round(p.gain * 100)} %` : ''}`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: v.volumes.get(p.id) ?? 1, 'aria-label': `Volume de ${p.name ?? 'ce joueur'}`, oninput: (e) => v.setVolume(p.id, Number(e.target.value)) })));
+    }
   }
   return box;
 }
@@ -286,7 +313,7 @@ function tabPartie(body, room, can) {
   const save = h('button', { class: 'btn primary', disabled: !can('settings'), onclick: () => { const settings = {}; for (const [k, { el, s }] of Object.entries(inputs)) settings[k] = s.type === 'boolean' ? el.checked : s.type === 'number' ? Number(el.value) : el.value; act('room.settings', { settings, roomSettings: { selectMode: r.selectMode.value, crowdVotes: r.crowdVotes.checked, crowdVoteEvery: Number(r.crowdVoteEvery.value), bets: r.bets.checked, chatCommands: r.chatCommands.checked, allowGuests: r.allowGuests.checked, voice: r.voice.checked, supporterPriority: r.supporterPriority.checked, supportEvents: r.supportEvents.checked, reactions: r.reactions.checked, autoNext: r.autoNext.checked, bots: Number(r.bots.value), botLevel: r.botLevel.value } }).then(() => toast('Paramètres enregistrés.')); } }, 'Enregistrer les paramètres');
   body.append(h('div', { class: 'grid cols-2', style: 'margin-top:14px' },
     h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🎲 Jeu et règles'), h('label', { class: 'field' }, 'Jeu de la salle', sel), ...fields, fields.length ? null : h('p', { class: 'muted small' }, 'Ce jeu n’a pas de paramètre.'), room.status === 'playing' ? h('p', { class: 'small dim' }, 'Les nouveaux paramètres s’appliquent à la prochaine partie.') : null),
-    h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🏠 Salle'), h('label', { class: 'field' }, 'Sélection des joueurs', r.selectMode), h('label', { class: 'check' }, r.crowdVotes, 'Votes d’événements de la foule'), h('label', { class: 'field' }, 'Intervalle entre deux votes (s)', r.crowdVoteEvery), h('label', { class: 'check' }, r.bets, 'Paris de la foule (points virtuels)'), h('label', { class: 'check' }, r.chatCommands, 'Commandes du chat Twitch/YouTube'), h('label', { class: 'check' }, r.allowGuests, 'Viewers invités (sans profil) autorisés'), h('label', { class: 'check' }, r.supporterPriority, '💜 Abonnés et VIP prioritaires pour jouer'), h('label', { class: 'check' }, r.supportEvents, '💜 Abonnements et bits déclenchent un événement en jeu'), h('label', { class: 'check' }, r.reactions, 'Réactions émojis sur le stream'), h('label', { class: 'check' }, r.autoNext, 'Soirée : jeu suivant automatique (20 s)'), h('label', { class: 'field' }, '🤖 Bots pour compléter la partie (0 à 20, seulement sur les places libres)', r.bots), h('label', { class: 'field' }, 'Niveau des bots', r.botLevel), h('p', { class: 'small dim' }, 'Les bots tournent sur le serveur : ils n’utilisent aucune connexion. Toujours signalés par 🤖, sans XP ni classement.'), h('label', { class: 'check' }, r.voice, session.features.voice ? 'Vocal (expérimental)' : 'Vocal (désactivé sur ce serveur)'), save)));
+    h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🏠 Salle'), h('label', { class: 'field' }, 'Sélection des joueurs', r.selectMode), h('label', { class: 'check' }, r.crowdVotes, 'Votes d’événements de la foule'), h('label', { class: 'field' }, 'Intervalle entre deux votes (s)', r.crowdVoteEvery), h('label', { class: 'check' }, r.bets, 'Paris de la foule (points virtuels)'), h('label', { class: 'check' }, r.chatCommands, 'Commandes du chat Twitch/YouTube'), h('label', { class: 'check' }, r.allowGuests, 'Viewers invités (sans profil) autorisés'), h('label', { class: 'check' }, r.supporterPriority, '💜 Abonnés et VIP prioritaires pour jouer'), h('label', { class: 'check' }, r.supportEvents, '💜 Abonnements et bits déclenchent un événement en jeu'), h('label', { class: 'check' }, r.reactions, 'Réactions émojis sur le stream'), h('label', { class: 'check' }, r.autoNext, 'Soirée : jeu suivant automatique (20 s)'), h('label', { class: 'field' }, '🤖 Bots pour compléter la partie (0 à 20, seulement sur les places libres)', r.bots), h('label', { class: 'field' }, 'Niveau des bots', r.botLevel), h('p', { class: 'small dim' }, 'Les bots tournent sur le serveur : ils n’utilisent aucune connexion. Toujours signalés par 🤖, sans XP ni classement.'), h('label', { class: 'check' }, r.voice, session.features.voice ? '🎙️ Vocal des viewers (proximité, équipe ou général selon le jeu)' : 'Vocal (désactivé sur ce serveur)'), save)));
 }
 
 function seriesManager(room, can) {

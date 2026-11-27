@@ -3,6 +3,7 @@ import type { Game, Ctx, Participant, Result, Viewer, View, Action } from './gam
 import { seededRng, shuffle } from './games/lib.ts';
 import type { Profile } from './db.ts';
 import { filterText } from './moderation.ts';
+import { policyVoice, voiceModeOf, MAX_PEERS, type VoiceSpec } from './voice-policy.ts';
 import { COSMETIC_GAMES, titleLabel, type Look } from './progress.ts';
 import { newBrain, think, endChat, BOT_NAMES, BOT_LEVELS, type BotBrain, type BotLevel } from './bots.ts';
 
@@ -363,7 +364,7 @@ export class Room {
       crowd: { vote: this.crowd.vote ? { options: this.crowd.vote.options.map((o, i) => ({ ...o, count: [...this.crowd.vote!.votes.values()].filter((x) => x === i).length })), endsIn: Math.max(0, Math.ceil((this.crowd.vote.endsAt - Date.now()) / 1000)), mine: c.memberId ? this.crowd.vote.votes.get(c.memberId) : undefined } : null, betsOpen: this.crowd.betsOpen, myBet: c.memberId ? this.crowd.bets.get(c.memberId) : undefined, betTotals: this.betTotals(), lastPayout: this.crowd.lastPayout },
       result: this.match?.result ? { label: this.match.result.label, winners: this.match.result.winners.map((id) => this.match!.participants.find((p) => p.id === id)?.name ?? id), scores: Object.entries(this.match.result.scores).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([id, s]) => ({ name: this.match!.participants.find((p) => p.id === id)?.name ?? id, community: this.match!.participants.find((p) => p.id === id)?.community, score: s })) } : null,
       history: this.history.slice(-10),
-      voice: { enabled: this.hub.config.voiceEnabled && this.roomSettings.voice, stun: this.hub.config.stunServers },
+      voice: { enabled: this.hub.config.voiceEnabled && this.roomSettings.voice, mode: voiceModeOf(this.gameId, !!this.game.voice) },
       capacity: manage ? this.hub.capacityStats() : undefined,
     };
   }
@@ -872,17 +873,41 @@ export class Room {
   refuseInvite(code: string) { const inv = this.invites.get(code); if (!inv || inv.status !== 'pending') return 'Invitation invalide.'; inv.status = 'refused'; this.markRoom(); return null; }
 
   // ---------- Vocal (signalisation WebRTC pair-à-pair) ----------
-  voicePeersOf(id: string): { channel: string; peers: { id: string; gain: number }[] } {
+  /** Canal d'un membre (et voisins éventuels) selon l'état de la salle et les règles vocales du jeu. */
+  /** Cache le temps d'un passage de la boucle vocale (évite de recalculer les canaux n² fois). */
+  voiceMemo: { spec: Map<string, VoiceSpec>; raw: Map<string, { channel: string; peers: { id: string; gain: number }[] }> } | null = null;
+  voiceSpec(mid: string): VoiceSpec {
+    const hit = this.voiceMemo?.spec.get(mid); if (hit) return hit;
+    const v = this.voiceSpecRaw(mid); this.voiceMemo?.spec.set(mid, v); return v;
+  }
+  private voiceSpecRaw(mid: string): VoiceSpec {
+    const m = this.match;
+    if (!m || this.status !== 'playing') return { channel: 'general' };
+    if (!m.participants.some((p) => p.id === mid) || m.left.has(mid)) return { channel: 'spectateurs' };
+    try { return m.game.voice ? m.game.voice(m.state, m.ctx, mid) : policyVoice(this.gameId, m.state, m.participants, mid); } catch { return { channel: 'jeu' }; }
+  }
+  private voiceReady(o: Member | undefined, except: string) { return !!o && o.id !== except && o.voiceOn && !o.mutedVoice && o.conns > 0; }
+  /** Voisins proposés avant vérification de réciprocité (au plus MAX_PEERS, les plus proches d'abord). */
+  private voiceRaw(id: string): { channel: string; peers: { id: string; gain: number }[] } {
+    const hit = this.voiceMemo?.raw.get(id); if (hit) return hit;
+    const v = this.voiceRawCompute(id); this.voiceMemo?.raw.set(id, v); return v;
+  }
+  private voiceRawCompute(id: string): { channel: string; peers: { id: string; gain: number }[] } {
+    const spec = this.voiceSpec(id);
+    if (spec.peers) return { channel: spec.channel, peers: spec.peers.filter((p) => this.voiceReady(this.members.get(p.id), id)).sort((a, b) => b.gain - a.gain || (a.id < b.id ? -1 : 1)).slice(0, MAX_PEERS) };
+    // canal partagé : tables fixes de MAX_PEERS+1 personnes (ordre d'arrivée), donc symétriques
+    const same = [...this.members.values()].filter((o) => (o.id === id || this.voiceReady(o, '')) && this.voiceSpec(o.id).channel === spec.channel && !this.voiceSpec(o.id).peers).map((o) => o.id);
+    const i = same.indexOf(id); if (i < 0) return { channel: spec.channel, peers: [] };
+    const size = MAX_PEERS + 1, t = Math.floor(i / size);
+    const table = same.slice(t * size, t * size + size).filter((x) => x !== id);
+    return { channel: same.length > size ? `${spec.channel}#${t + 1}` : spec.channel, peers: table.map((x) => ({ id: x, gain: 1 })) };
+  }
+  voicePeersOf(id: string): { channel: string; peers: { id: string; gain: number; name: string }[] } {
     const me = this.members.get(id);
     if (!me || !me.voiceOn || me.mutedVoice) return { channel: 'off', peers: [] };
-    const m = this.match;
-    const chanOf = (mid: string) => {
-      if (m && this.status === 'playing' && m.game.voice && m.participants.some((p) => p.id === mid) && !m.left.has(mid)) { try { return m.game.voice(m.state, m.ctx, mid); } catch { return { channel: 'general' }; } }
-      return { channel: m && this.status === 'playing' && !m.participants.some((p) => p.id === mid) ? 'spectateurs' : 'general' };
-    }
-    const mine = chanOf(id);
-    if (mine.peers) return { channel: mine.channel, peers: mine.peers.filter((p) => this.members.get(p.id)?.voiceOn && !this.members.get(p.id)?.mutedVoice).slice(0, 6) };
-    const peers = [...this.members.values()].filter((o) => o.id !== id && o.voiceOn && !o.mutedVoice && o.conns > 0 && chanOf(o.id).channel === mine.channel).slice(0, 6).map((o) => ({ id: o.id, gain: 1 }));
+    const mine = this.voiceRaw(id);
+    // réciprocité : A n'appelle B que si B accepte aussi A (sinon la connexion échouerait d'un côté)
+    const peers = mine.peers.filter((p) => this.voiceRaw(p.id).peers.some((q) => q.id === id)).map((p) => ({ id: p.id, gain: Math.round(p.gain * 10) / 10, name: this.members.get(p.id)?.name ?? '?' }));
     return { channel: mine.channel, peers };
   }
 }

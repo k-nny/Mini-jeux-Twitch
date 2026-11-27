@@ -53,7 +53,19 @@ La plateforme accepte **50 connexions simultanées au total**, écrans OBS compr
 
 ## 8. Vocal
 
-Le vocal est désactivé par défaut et reste expérimental. Aucun jeu ne nécessite de micro : tout se joue avec les boutons et le chat.
+Le vocal est **facultatif** : aucun jeu ne nécessite de micro, tout se joue avec les boutons et le chat.
+
+- **L’activer** : gestion de la salle → Partie → Salle → « 🎙️ Vocal des viewers », puis « Enregistrer les paramètres ». Chaque viewer clique ensuite « Activer mon micro » (il peut d’abord « Tester mon micro »).
+- **Qui entend qui** dépend du jeu :
+  - **proximité** (Arène, Sumo, Ascension, Tempête, Bal masqué, Prop Hunt, Contagion, Effraction) : on n’entend que les joueurs proches, plus fort quand ils sont près ;
+  - **par équipe** (Guerre des chats, Fresque) ; **fréquences** (Radio) ;
+  - **viewers entre eux, streamer à part** (Siège, Donjon, Possession, et toi dans les jeux de proximité où tu es le « boss ») : tu parles déjà sur ton stream, et tu n’entends pas leurs plans ;
+  - **éliminés** : ils se parlent entre eux et ne peuvent plus aider les vivants ;
+  - **spectateurs** (pas dans la partie) : canal à part ;
+  - tous les autres jeux et la salle d’attente : tout le monde, par groupes de 9.
+- **Modération** : onglet Joueurs → « Couper micro » sur un viewer (le streamer, les co-streamers avec la permission « Modérer le vocal » et les modérateurs).
+- Le vocal n’est **jamais** capturé par l’écran OBS. Chaque joueur entend au plus 8 personnes à la fois (connexions directes entre navigateurs, sans serveur audio).
+- Sans relais TURN configuré sur le serveur, environ 10 à 20 % des joueurs (4G, réseau d’entreprise) n’arrivent pas à se connecter.
 
 ## 9. Soirées, bots, compte à rebours, clips
 
