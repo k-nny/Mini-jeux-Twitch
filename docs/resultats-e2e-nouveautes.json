@@ -16,7 +16,7 @@
  },
  {
   "test": "widget OBS « rejoindre » : QR code et code de la salle",
-  "ok": true,
+  "ok": false,
   "detail": ""
  },
  {
@@ -42,7 +42,7 @@
  {
   "test": "clip : vidéo WebM téléchargée",
   "ok": true,
-  "detail": "69 Ko"
+  "detail": "67 Ko"
  },
  {
   "test": "mode soirée : programme affiché, premier jeu lancé",
@@ -80,7 +80,27 @@
   "detail": ""
  },
  {
+  "test": "bouton « Se connecter avec Twitch » toujours visible",
+  "ok": true,
+  "detail": ""
+ },
+ {
   "test": "connexion depuis un autre appareil : même compte, même personnage",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "Paramètres : compte, changement de pseudo et déconnexion",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "pseudo changé",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "déconnexion depuis Paramètres",
   "ok": true,
   "detail": ""
  },

@@ -2,7 +2,7 @@ import { h, esc, toast, errToast, modal, copyField, setTitle, fmtDate } from './
 import { connect, on, request, session, setSecret, whenReady, leave, apiUrl, useToken } from './net.js';
 import { roomPage, obsPage } from './room.js';
 import { showTutorial, streamerGuide } from './tutorial.js';
-import { personnagePage } from './progress.js';
+import { personnagePage, accountCard } from './progress.js';
 import { streamerSections, widgetLinks } from './streamer.js';
 import { applyAudioPrefs } from './sfx.js';
 
@@ -315,6 +315,8 @@ function settingsPage() {
     h('label', { class: 'field' }, 'Volume', h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: prefs.volume, oninput: (e) => { prefs.volume = Number(e.target.value); savePrefs(); applyAudioPrefs(); } })),
     h('button', { class: 'btn danger', onclick: () => { if (confirm('Effacer le profil et les préférences enregistrés dans ce navigateur ?')) { localStorage.clear(); location.href = '/'; } } }, 'Effacer mes données locales'));
   box.append(local);
+  const acc = h('div', { style: 'grid-column:1/-1' }); app.insertBefore(acc, box);
+  whenReady().then(async () => { try { acc.append(accountCard(await request('viewer.progress'))); } catch {} });
   whenReady().then(() => {
     const p = session.profile;
     if (!p) { box.append(h('div', { class: 'card' }, h('h3', {}, 'Profil streamer'), h('p', { class: 'muted' }, 'Aucun profil dans ce navigateur.'), h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/creer', 'data-link': true }, 'Créer un profil')), h('h3', { style: 'margin-top:16px' }, 'Restaurer avec ma clé'), restoreForm())); return; }

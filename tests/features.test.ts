@@ -430,3 +430,13 @@ describe('Comptes viewers (progression sauvegardée)', () => {
     assert.equal(P.p.store.accountByName('bye'), undefined); assert.equal(P.p.store.viewer(tok).xp, 0);
   });
 });
+
+test('changement de pseudo du compte (unique, filtré, appliqué dans la salle)', () => {
+  const P = mk(); const a = P.hello(); a.req('account.register', { username: 'Alpha', password: 'motdepasse123' });
+  const b = P.hello(); b.req('account.register', { username: 'Beta', password: 'motdepasse123' });
+  assert.match(b.req('account.rename', { username: 'alpha' }).error!, /déjà pris/);
+  assert.match(b.req('account.rename', { username: 'x' }).error!, /3 à 20/);
+  assert.equal(b.req('account.rename', { username: 'Gamma' }).ok.username, 'gamma');
+  assert.equal(P.p.store.accountByName('beta'), undefined);
+  assert.equal(b.req('account.login', { username: 'gamma', password: 'motdepasse123' }).error, undefined);
+});

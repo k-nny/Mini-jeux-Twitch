@@ -133,6 +133,7 @@ export class Store {
     this.db.prepare('INSERT INTO accounts (id, username, passHash, twitchId, twitchLogin, token, createdAt) VALUES (?,?,?,?,?,?,?)').run(a.id, a.username, a.passHash, a.twitchId, a.twitchLogin, a.token, a.createdAt);
     this.changed('accounts', a.id); return a;
   }
+  renameAccount(id: string, token: string, username: string) { this.db.prepare('UPDATE accounts SET username = ? WHERE id = ?').run(username.toLowerCase(), id); this.changed('accounts', id); this.setViewerName(token, username); }
   setPassword(id: string, password: string) { this.db.prepare('UPDATE accounts SET passHash = ? WHERE id = ?').run(hashPassword(password), id); this.changed('accounts', id); }
   setAccountTwitch(id: string, twitchId: string, login: string) { this.db.prepare('UPDATE accounts SET twitchId = ?, twitchLogin = ? WHERE id = ?').run(twitchId, login.toLowerCase(), id); this.changed('accounts', id); }
   deleteAccount(a: Account) {

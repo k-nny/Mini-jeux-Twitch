@@ -208,6 +208,16 @@ export class Platform implements Hub {
           const a = this.store.accountByToken(c.token); if (!a) return reply({ error: 'Compte introuvable.' });
           return reply({ ok: this.signIn(conn, a) });
         }
+        case 'account.rename': {
+          const a = conn.token ? this.store.accountByToken(conn.token) : undefined; if (!a) return reply({ error: 'Connecte-toi d’abord.' });
+          const u = String(msg.username || '').trim();
+          if (!validUsername(u)) return reply({ error: 'Pseudo : 3 à 20 caractères (lettres, chiffres, . _ -).' });
+          if (filterText(u) !== u) return reply({ error: 'Ce pseudo n’est pas autorisé.' });
+          const taken = this.store.accountByName(u); if (taken && taken.id !== a.id) return reply({ error: 'Ce pseudo est déjà pris.' });
+          this.store.renameAccount(a.id, a.token, u);
+          for (const r of this.rooms.values()) { const m = r.members.get('v:' + a.token); if (m) { m.name = u; r.markRoom(); } }
+          return reply({ ok: this.accountView(a.token) });
+        }
         case 'account.password': {
           const a = conn.token ? this.store.accountByToken(conn.token) : undefined; if (!a) return reply({ error: 'Connecte-toi d’abord.' });
           if (a.passHash && !checkPassword(String(msg.current || ''), a.passHash)) return reply({ error: 'Mot de passe actuel incorrect.' });

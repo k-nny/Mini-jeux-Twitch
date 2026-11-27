@@ -262,3 +262,5 @@ body.obs-widget .topbar, body.obs-widget .toasts { display: none; }
 .wcard.rank { justify-items: stretch; text-align: left; }
 .wrow { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; font-size: 20px; padding: 4px 0; border-bottom: 1px solid #ffffff1a; }
 .wrow .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.twitch-btn { background: #9146ff !important; border-color: #9146ff !important; color: #fff !important; }
