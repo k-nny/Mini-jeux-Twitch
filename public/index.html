@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d14">
+  <title>StreamArena — jeux pour streamers et leurs communautés</title>
+  <meta name="description" content="32 jeux multijoueurs à lancer dans le navigateur avec ses viewers Twitch et YouTube, en solo ou en collaboration entre streamers.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" data-link><span class="logo">🎮</span>StreamArena</a>
+    <nav class="nav" id="nav">
+      <a href="/jeux" data-link>Jeux</a>
+      <a href="/rejoindre" data-link>Rejoindre</a>
+      <a href="/tableau-de-bord" data-link>Tableau de bord</a>
+      <a href="/classements" data-link>Classements</a>
+      <a href="/docs" data-link>Guides</a>
+      <a href="/parametres" data-link>Paramètres</a>
+    </nav>
+    <span class="cap" id="cap"></span>
+    <button class="btn small ghost menu-btn" id="menuBtn" aria-label="Menu">☰</button>
+  </header>
+  <main id="app"><p class="muted">Chargement…</p></main>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="/config.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

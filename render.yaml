@@ -1,0 +1,21 @@
+# Render Blueprint : serveur de jeu (WebSocket + logique des 32 jeux), offre gratuite.
+# Render → New → Blueprint → choisir ce dépôt. Les variables « sync: false » sont demandées à la création.
+services:
+  - type: web
+    name: streamarena
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/status
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MAX_CONNECTIONS
+        value: "50"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false

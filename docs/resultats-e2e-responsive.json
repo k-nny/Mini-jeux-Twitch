@@ -1,0 +1,162 @@
+[
+ {
+  "test": "build du front (Vercel)",
+  "ok": true,
+  "detail": "✔ Front prêt dans dist/ — serveur de jeu : http://localhost:4102"
+ },
+ {
+  "test": "build refusé sans GAME_SERVER_URL",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "serveur en veille : écran « Démarrage du serveur de jeu »",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "réveil : la page se charge toute seule",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "CORS : le front autorisé peut lire l’API",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "CORS : un autre site n’est pas autorisé",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "WebSocket : le front autorisé se connecte",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "WebSocket : le domaine du serveur lui-même reste autorisé",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "salle créée depuis le front séparé",
+  "ok": true,
+  "detail": "http://localhost:4103/salle/8NTAXG/gestion"
+ },
+ {
+  "test": "liens générés sur le domaine du front",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "telephone-petit 360×740 : 8 pages sans débordement horizontal",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "telephone-petit : salle viewer sans débordement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "telephone 390×844 : 8 pages sans débordement horizontal",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "telephone : salle viewer sans débordement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "tablette-portrait 820×1180 : 8 pages sans débordement horizontal",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "tablette-portrait : salle viewer sans débordement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "tablette-paysage 1180×820 : 8 pages sans débordement horizontal",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "tablette-paysage : salle viewer sans débordement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "pc 1440×900 : 8 pages sans débordement horizontal",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "pc : salle viewer sans débordement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "grand-ecran 1920×1080 : 8 pages sans débordement horizontal",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "grand-ecran : salle viewer sans débordement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "telephone : interface de gestion utilisable sans débordement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "tablette-portrait : interface de gestion utilisable sans débordement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "telephone-petit : arène affichée, adaptée à l’écran + joystick tactile",
+  "ok": true,
+  "detail": "canvas 302px, joystick=1"
+ },
+ {
+  "test": "telephone : arène affichée, adaptée à l’écran + joystick tactile",
+  "ok": true,
+  "detail": "canvas 332px, joystick=1"
+ },
+ {
+  "test": "tablette-portrait : arène affichée, adaptée à l’écran + joystick tactile",
+  "ok": true,
+  "detail": "canvas 762px, joystick=1"
+ },
+ {
+  "test": "tablette-paysage : arène affichée, adaptée à l’écran + joystick tactile",
+  "ok": true,
+  "detail": "canvas 768px, joystick=1"
+ },
+ {
+  "test": "pc : arène affichée, adaptée à l’écran",
+  "ok": true,
+  "detail": "canvas 1016px, joystick=1"
+ },
+ {
+  "test": "grand-ecran : arène affichée, adaptée à l’écran",
+  "ok": true,
+  "detail": "canvas 1219px, joystick=1"
+ },
+ {
+  "test": "écran OBS depuis le front séparé",
+  "ok": true,
+  "detail": "http://localhost:4103/obs/kenny?k=SkAjT8FiFA-7"
+ },
+ {
+  "test": "aucune erreur JavaScript",
+  "ok": true,
+  "detail": ""
+ }
+]

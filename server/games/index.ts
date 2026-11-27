@@ -1,0 +1,36 @@
+// Registre des 32 jeux de la plateforme (ordre = classement de l'étude).
+import type { Game } from './types.ts';
+import effraction from './effraction.ts';
+import proces from './proces.ts';
+import siege from './siege.ts';
+import labyrinthe from './labyrinthe.ts';
+import traitre from './traitre.ts';
+import balmasque from './balmasque.ts';
+import fresque from './fresque.ts';
+import guerre from './guerre.ts';
+import ascension from './ascension.ts';
+import mutinerie from './mutinerie.ts';
+import possession from './possession.ts';
+import royaume from './royaume.ts';
+import oracle from './oracle.ts';
+import sumo from './sumo.ts';
+import menteur from './menteur.ts';
+import tempete from './tempete.ts';
+import marche from './marche.ts';
+import quiz from './quiz.ts';
+import prophunt from './prophunt.ts';
+import contagion from './contagion.ts';
+import derniermot from './derniermot.ts';
+import arene from './arene.ts';
+import expedition from './expedition.ts';
+import convoi from './convoi.ts';
+import donjon from './donjon.ts';
+import oie from './oie.ts';
+import billes from './billes.ts';
+import colonie from './colonie.ts';
+import encheres from './encheres.ts';
+import synchro from './synchro.ts';
+import coffre from './coffre.ts';
+import radio from './radio.ts';
+
+export const GAMES: Game[] = [effraction, proces, siege, labyrinthe, traitre, balmasque, fresque, guerre, ascension, mutinerie, possession, royaume, oracle, sumo, menteur, tempete, marche, quiz, prophunt, contagion, derniermot, arene, expedition, convoi, donjon, oie, billes, colonie, encheres, synchro, coffre, radio];

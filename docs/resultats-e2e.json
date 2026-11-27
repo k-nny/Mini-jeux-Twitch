@@ -1,0 +1,162 @@
+[
+ {
+  "test": "page /",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "page /jeux",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "page /docs",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "page /docs/streamer",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "page /docs/viewer",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "page /docs/technique",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "page /classements",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "page /parametres",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "page /rejoindre",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "bibliothèque : 32 cartes",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "recherche dans la bibliothèque",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "32 pages « Comment jouer ? » avec les 12 sections",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "tutoriel viewer depuis la page du jeu",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "salle créée et interface de gestion",
+  "ok": true,
+  "detail": "SXU4QE"
+ },
+ {
+  "test": "onglets de gestion",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "viewers inscrits",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "tutoriel au premier lancement (mobile)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "quiz jouable : cartes de réponse",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "réponse enregistrée",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "reconnexion : retour dans la partie",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "interface 2 : informations secrètes du streamer",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "interface 3 (OBS) : partie affichée",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "interface 3 (OBS) : aucun secret",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "co-streamer : invitation acceptée, accès à la gestion",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "principal : co-streamer listé",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "indicateur visuel des streamers",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "exclusion : le viewer est déconnecté",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "32 jeux lancés et affichés chez les viewers",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "mobile : arène + joystick tactile",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "limite globale : la 4e connexion attend (serveur limité à 3)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "file d’attente : entrée quand une place se libère",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "aucune erreur JavaScript",
+  "ok": true,
+  "detail": ""
+ }
+]

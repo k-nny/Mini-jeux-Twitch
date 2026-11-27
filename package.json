@@ -1,0 +1,23 @@
+{
+  "name": "streamarena",
+  "version": "1.0.0",
+  "description": "Plateforme de jeux multijoueurs navigateur pour streamers Twitch et YouTube",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --experimental-strip-types --disable-warning=ExperimentalWarning server/index.ts",
+    "dev": "node --watch --env-file-if-exists=.env --experimental-strip-types --disable-warning=ExperimentalWarning server/index.ts",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts",
+    "test:e2e": "python3 tests/e2e.py",
+    "docs": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/gen-docs.ts",
+    "build:front": "node scripts/build-front.mjs",
+    "test:responsive": "python3 tests/e2e_responsive.py"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,100 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { join, extname, normalize } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { WebSocketServer } from 'ws';
+import { Platform } from './platform.ts';
+import { SupabaseSync } from './supabase.ts';
+import { GAMES } from './games/index.ts';
+import type { Conn } from './room.ts';
+
+const env = process.env;
+export const config = {
+  port: Number(env.PORT ?? 3000),
+  host: env.HOST ?? '0.0.0.0',
+  maxConnections: Number(env.MAX_CONNECTIONS ?? 50),
+  maxQueue: Number(env.MAX_QUEUE ?? 50),
+  dbFile: env.DB_FILE ?? 'data/streamarena.db',
+  voiceEnabled: env.VOICE_ENABLED === 'true',
+  twitchChat: env.TWITCH_CHAT !== 'false',
+  youtubeApiKey: env.YOUTUBE_API_KEY ?? '',
+  graceMs: Number(env.RECONNECT_GRACE_MS ?? 30_000),
+  stunServers: (env.STUN_SERVERS ?? 'stun:stun.l.google.com:19302').split(',').filter(Boolean),
+  adminToken: env.ADMIN_TOKEN ?? '',
+  roomIdleMs: Number(env.ROOM_IDLE_MS ?? 30 * 60_000),
+  // Supabase (facultatif) : la base de travail passe en mémoire et Supabase garde les données.
+  supabaseUrl: env.SUPABASE_URL ?? '',
+  supabaseKey: env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '',
+  // Origines autorisées (front Vercel), séparées par des virgules. Vide = toutes.
+  allowedOrigins: (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
+};
+
+const PUBLIC = join(import.meta.dirname, '..', 'public');
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.wav': 'audio/wav' };
+
+export async function startServer(cfg = config) {
+  const useSupabase = !!(cfg.supabaseUrl && cfg.supabaseKey);
+  const platform = new Platform(GAMES, useSupabase ? { ...cfg, dbFile: ':memory:' } : cfg);
+  let sync: SupabaseSync | undefined;
+  if (useSupabase) {
+    sync = new SupabaseSync(cfg.supabaseUrl, cfg.supabaseKey);
+    const counts = await sync.hydrate(platform.store);
+    if (counts) console.log(`[supabase] données chargées : ${Object.entries(counts).map(([t, n]) => `${t} ${n}`).join(', ')}`);
+    platform.persistence = () => sync!.state;
+  }
+  // Origine autorisée : liste vide, même domaine que le serveur, ou présente dans ALLOWED_ORIGINS.
+  const originOk = (o?: string, host?: string) => {
+    if (!cfg.allowedOrigins.length || !o) return true;
+    try { if (host && new URL(o).host === host) return true; } catch { return false; }
+    return cfg.allowedOrigins.includes(o.replace(/\/+$/, ''));
+  };
+  const json = (res: ServerResponse, code: number, body: any) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
+
+  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    const url = new URL(req.url || '/', 'http://x');
+    const p = url.pathname;
+    if (p.startsWith('/api/')) {
+      // CORS : le front peut être servi par un autre domaine (Vercel)
+      const o = req.headers.origin;
+      if (o && originOk(o, req.headers.host)) { res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'origin'); }
+      else if (!cfg.allowedOrigins.length) res.setHeader('access-control-allow-origin', '*');
+      if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-methods': 'GET', 'access-control-max-age': '600' }); return res.end(); }
+    }
+    try {
+      if (p === '/api/games') return json(res, 200, GAMES.map((g) => g.meta));
+      if (p.startsWith('/api/games/')) { const g = GAMES.find((x) => x.meta.id === p.slice(11)); return g ? json(res, 200, g.meta) : json(res, 404, { error: 'not found' }); }
+      if (p === '/api/leaderboard') return json(res, 200, { players: platform.store.leaderboard({ game: url.searchParams.get('game') || undefined, community: url.searchParams.get('community') || undefined }), communities: platform.store.communityBoard(url.searchParams.get('game') || undefined) });
+      if (p === '/api/stats') return json(res, 200, { ...platform.store.globalStats(), capacity: platform.capacity.stats(), rooms: platform.rooms.size });
+      if (p === '/api/status') return json(res, 200, { ok: true, capacity: platform.capacity.stats(), features: platform.features(), persistence: sync ? { state: sync.state, pending: sync.pending(), error: sync.state === 'degraded' ? sync.lastError : '' } : { state: 'local' } });
+      if (p.startsWith('/api/')) return json(res, 404, { error: 'not found' });
+      // fichiers statiques, sinon application monopage
+      let file = normalize(join(PUBLIC, p));
+      if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+      let st = await stat(file).catch(() => null);
+      if (!st || st.isDirectory()) file = join(PUBLIC, 'index.html');
+      const body = await readFile(file);
+      res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': extname(file) === '.html' ? 'no-cache' : 'public, max-age=300' });
+      res.end(body);
+    } catch (e) { console.error(e); res.writeHead(500); res.end('Erreur'); }
+  });
+
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024, verifyClient: (info: any) => originOk(info.origin || info.req.headers.origin, info.req.headers.host) });
+  wss.on('connection', (ws) => {
+    const conn: Conn = { id: randomBytes(8).toString('hex'), send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, sendRaw: (j) => { if (ws.readyState === 1 && ws.bufferedAmount < 512 * 1024) ws.send(j); } };
+    let alive = true;
+    platform.open(conn, () => {}, () => setTimeout(() => ws.close(4001, 'full'), 100));
+    ws.on('message', (data) => { let msg: any; try { msg = JSON.parse(data.toString()); } catch { return; } platform.handle(conn, msg); });
+    ws.on('pong', () => (alive = true));
+    const hb = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; try { ws.ping(); } catch {} }, 20_000);
+    ws.on('close', () => { clearInterval(hb); platform.close(conn); });
+  });
+
+  server.listen(cfg.port, cfg.host, () => console.log(`StreamArena prêt sur http://localhost:${cfg.port} — limite ${cfg.maxConnections} connexions, vocal ${cfg.voiceEnabled ? 'activé' : 'désactivé'}, données ${sync ? `Supabase (${sync.state})` : 'SQLite locale'}, ${GAMES.length} jeux.`));
+  // Render envoie SIGTERM avant la mise en veille : on vide la file Supabase avant de quitter.
+  let stopping = false;
+  const stop = async () => { if (stopping) return; stopping = true; await sync?.close().catch(() => {}); process.exit(0); };
+  process.once('SIGTERM', stop); process.once('SIGINT', stop);
+  return { server, platform, wss, sync };
+}
+
+if (import.meta.main ?? process.argv[1]?.endsWith('index.ts')) startServer();
