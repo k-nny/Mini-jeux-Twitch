@@ -1,8 +1,8 @@
-# Résultats des tests (27 novembre 2026)
+# Résultats des tests (27 novembre 2026, mis à jour)
 
 Environnement : Linux, Node.js 22.23, Chrome sans interface graphique piloté par Playwright.
 
-## `npm test` : 126 / 126 réussis, 0 échec
+## `npm test` : 154 / 154 réussis, 0 échec
 
 | Suite | Tests | Ce qui est vérifié |
 | --- | --- | --- |
@@ -15,6 +15,8 @@ Environnement : Linux, Node.js 22.23, Chrome sans interface graphique piloté pa
 | Modération | 2 | Le modérateur n’a ni accès privé ni droit de lancer ; bannissement, sourdine, filtre de pseudos |
 | Déconnexions | 2 | Reprise de place dans le délai ; pause et reprise si le streamer principal se déconnecte |
 | Synchronisation Supabase (API simulée) | 4 | Rechargement des données au démarrage ; envois par lots fusionnés ; nouvel essai après une panne ; mode dégradé sans écriture si Supabase est injoignable |
+| Nouveautés (`features.test.ts`) | 26 | Niveaux et déblocages ; succès ; XP et montée de niveau en fin de partie ; apparence appliquée en Arène et absente au Bal Masqué ; saisons ; badges du chat ; abonnement (XP, badge, bandeau, événement) ; bits sous 100 sans événement ; priorité des abonnés ; raid ; badge créateur infalsifiable ; connexion Twitch simulée (annonces dans le chat, renouvellement du jeton) ; abonné et modérateur vérifiés par l’API ; Discord (webhook validé, jeton jamais renvoyé) ; soirée et podium ; réactions limitées ; compte à rebours ; clip réservé à la gestion ; XP de la foule et du chat ; contenu perso ; budget de bande passante ; publicité (désactivée, jamais sur OBS) ; **bots** (32 jeux joués par des bots sans erreur ; le niveau change vraiment les bonnes réponses ; places libres seulement ; absents des classements ; fautes de frappe selon le niveau) |
+| Client | 1 | Syntaxe de tous les modules JavaScript du navigateur |
 | Foule et chats | 4 | `!vote` et `!parie` avec paiement ; analyse des messages IRC de Twitch ; YouTube avec une API simulée ; signalisation vocale limitée aux pairs autorisés |
 
 ### Performance mesurée
@@ -54,7 +56,31 @@ Le détail est enregistré dans `docs/resultats-e2e-responsive.json`. Ces tests 
 - **Gestion** : l’interface de gestion est utilisable sur téléphone et sur tablette. Un défaut corrigé grâce à ce test : sur téléphone, les noms des joueurs disparaissaient et les boutons dépassaient de l’écran.
 - **OBS** : l’écran OBS en 1920 × 1080 fonctionne depuis le site séparé.
 
+## `npm run test:features` : 23 / 23 vérifications réussies dans Chrome
+
+Le détail est dans `docs/resultats-e2e-nouveautes.json` :
+- tableau de bord (Twitch, annonces, Discord, contenu, widgets) ;
+- salle d’attente avec niveaux et couronne ;
+- widget QR code et widget classement ;
+- compte à rebours ;
+- réaction qui s’envole sur l’écran OBS ;
+- clip WebM téléchargé ;
+- soirée lancée depuis la gestion ;
+- 4 bots difficiles ajoutés et signalés ;
+- page « Mon personnage » (éléments verrouillés, enregistrement) ;
+- mode daltonien et texte agrandi ;
+- vidéo de démo lue, bouton démo sur les 32 cartes, 32 vidéos présentes ;
+- publicité absente sans AdSense, puis avec AdSense : bannière sur l’écran viewer uniquement, jamais en gestion ni sur OBS ;
+- aucune erreur JavaScript.
+
+Les deux autres suites navigateur ont été relancées après ces ajouts : `npm run test:e2e` (32/32) et `npm run test:responsive` (32/32).
+
 ## Non testé automatiquement (honnêteté)
+
+- **Vraie application Twitch** : l’OAuth, l’envoi de messages et la vérification des abonnés sont testés avec une API Twitch simulée. Le premier vrai essai se fait avec « Envoyer un message de test » dans le tableau de bord.
+- **Vrais abonnements et bits** : les messages IRC sont reproduits d’après la documentation de Twitch. Leur format réel n’a pas été vérifié sur un vrai stream.
+- **AdSense réel** : seul l’emplacement est testé ; le script de Google n’est pas chargé dans les tests.
+- **Capacité sur Render** : les chiffres de processeur et de trafic sont extrapolés à partir des mesures locales.
 
 - **Vrais comptes Vercel, Render et Supabase** : le déploiement est simulé en local, et Supabase est remplacé par une API REST simulée. La première mise en ligne doit être vérifiée avec `/api/status` (voir DEPLOIEMENT.md).
 

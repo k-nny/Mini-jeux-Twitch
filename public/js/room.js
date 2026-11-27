@@ -1,10 +1,37 @@
 // Pages de salle : viewer, écran de jeu privé du streamer (interface 2), gestion/modération (interface 1), écran public OBS (interface 3).
-import { h, esc, toast, errToast, copyField, setTitle, commColor, modal } from './ui.js';
+import { h, esc, toast, errToast, copyField, setTitle, commColor, modal, loadScript } from './ui.js';
 import { on, request, send, session, whenReady, join, leave, clock } from './net.js';
 import { createGameView } from './render.js';
 import { showTutorial, tutorialSeen } from './tutorial.js';
 import { Voice } from './voice.js';
 import { GAMES, gameById, prefs, navigate } from './app.js';
+import { play } from './sfx.js';
+import { clipButton } from './clip.js';
+import { syncBanner, removeBanner, endOfGameAd } from './ads.js';
+
+const REACTIONS = ['😂', '🔥', '😱', '👏', '❤️', '💀', '🎉', '😮'];
+const nameTag = (icons, name) => (icons ? `${icons} ${name}` : name);
+
+/** Réactions qui s'envolent (émojis du site, émotes du chat Twitch). */
+function floatReactions(items, layer) {
+  for (const it of items.slice(0, 12)) {
+    const el = it.img ? h('img', { src: it.img, alt: it.e, class: 'react-fly', referrerpolicy: 'no-referrer' }) : h('span', { class: 'react-fly' }, it.e);
+    el.style.left = `${8 + Math.random() * 84}%`; el.style.animationDuration = `${2.6 + Math.random() * 1.6}s`;
+    layer.append(el); setTimeout(() => el.remove(), 4500);
+  }
+}
+function bannerEl(room) { return room.banner ? h('div', { class: 'live-banner ' + room.banner.kind }, room.banner.text) : null; }
+function countdownEl(room) { if (!room.nextIn) return null; const m = Math.floor(room.nextIn / 60), s = room.nextIn % 60; return h('div', { class: 'notice' }, `⏳ Prochaine partie dans ${m}:${String(s).padStart(2, '0')}`); }
+function seriesCard(room) {
+  const s = room.series; if (!s) return null;
+  return h('div', { class: 'card grid series' }, h('div', { class: 'row spread' }, h('h3', { style: 'margin:0' }, s.done ? '🎉 Soirée terminée' : `🎉 Soirée : jeu ${Math.min(s.idx + 1, s.games.length)}/${s.games.length}`), s.autoIn ? h('span', { class: 'tag' }, `jeu suivant dans ${s.autoIn} s`) : null),
+    h('div', { class: 'small muted' }, s.games.map((id, i) => `${i < s.idx || s.done ? '✅' : i === s.idx ? '▶️' : '⏳'} ${gameById(id)?.name ?? id}`).join(' · ')),
+    s.standings.length ? h('table', { class: 'tbl' }, s.standings.slice(0, 10).map((v, i) => h('tr', {}, h('td', {}, ['🥇', '🥈', '🥉'][i] || i + 1), h('td', {}, nameTag(v.icons, v.name)), h('td', { class: 'small muted' }, `${v.wins} victoire(s)`), h('td', { style: 'text-align:right' }, h('b', {}, `${v.points} pts`))))) : h('p', { class: 'small muted' }, 'Le classement apparaît après le premier jeu.'));
+}
+function lobbyList(room) {
+  if (!room.lobby?.length) return null;
+  return h('div', { class: 'lobby-list' }, room.lobby.map((m) => h('span', { class: 'lobby-p' + (m.streamer ? ' streamer' : '') + (m.creator ? ' creator' : '') + (m.supporter ? ' supporter' : ''), title: m.title ? `${m.title} · niveau ${m.level}` : '' }, h('i', { style: `background:${m.color || 'var(--accent)'}` }), m.acc ? m.acc + ' ' : '', nameTag(m.icons, m.name), m.streamer ? null : h('small', {}, ` niv. ${m.level}`))));
+}
 
 const PERM_LABELS = { start: 'Lancer / pause / arrêt', settings: 'Jeu et paramètres', players: 'Gérer les joueurs', moderate: 'Modérer', events: 'Déclencher des événements', private: 'Voir les infos privées du principal', voice: 'Modérer le vocal' };
 const MOD_PERMS = ['moderate', 'players', 'events', 'voice'];
@@ -33,13 +60,14 @@ function roomHead(room, mode) {
 function chatPanel(room, state) {
   const g = gameById(room.gameId);
   const msgs = h('div', { class: 'msgs' });
-  for (const m of room.chat) msgs.append(h('div', { class: 'msg ' + (m.scope === 'system' ? 'system' : m.scope === 'team' ? 'team' : '') }, m.scope === 'system' ? m.text : [h('b', { style: `color:${commColor(m.community, room.communities)}` }, m.name), ' ', m.quick ? h('i', {}, m.text) : m.text]));
+  for (const m of room.chat) msgs.append(h('div', { class: 'msg ' + (m.scope === 'system' ? 'system' : m.scope === 'team' ? 'team' : '') }, m.scope === 'system' ? m.text : [h('b', { style: `color:${commColor(m.community, room.communities)}` }, nameTag(m.icons, m.name)), ' ', m.quick ? h('i', {}, m.text) : m.text]));
   const inp = h('input', { placeholder: room.me.mutedText ? 'Tu es en sourdine' : room.me.playing && g.realtime ? 'Écrire (parlé dans le jeu pour certains jeux)…' : 'Écrire un message…', maxlength: 200, disabled: room.me.mutedText, value: state.draft || '' });
   inp.oninput = () => (state.draft = inp.value);
   const team = h('input', { type: 'checkbox', checked: !!state.team, onchange: (e) => (state.team = e.target.checked) });
   const form = h('form', { onsubmit: (e) => { e.preventDefault(); if (!inp.value.trim()) return; request('chat', { text: inp.value, scope: state.team ? 'team' : 'all' }).catch(errToast); inp.value = ''; state.draft = ''; } }, inp, h('button', { class: 'btn primary', type: 'submit' }, '➤'));
   const quick = h('div', { class: 'quick' }, g.quickMessages.map((q, i) => h('button', { class: 'btn small ghost', onclick: () => request('chat', { quick: i }).catch(errToast) }, q)));
-  const card = h('div', { class: 'card chat' }, h('div', { class: 'row spread' }, h('h3', { style: 'margin:0' }, '💬 Chat de la salle'), room.me.playing ? h('label', { class: 'check small' }, team, 'Équipe') : null), msgs, form, room.me.memberId ? quick : null);
+  const reacts = room.me.memberId && room.roomSettings.reactions ? h('div', { class: 'reacts' }, REACTIONS.map((e) => h('button', { class: 'btn small ghost', title: 'Réaction (affichée sur le stream)', onclick: () => send({ t: 'react', e }) }, e))) : null;
+  const card = h('div', { class: 'card chat' }, h('div', { class: 'row spread' }, h('h3', { style: 'margin:0' }, '💬 Chat de la salle'), room.me.playing ? h('label', { class: 'check small' }, team, 'Équipe') : null), msgs, form, room.me.memberId ? quick : null, reacts);
   setTimeout(() => (msgs.scrollTop = msgs.scrollHeight), 0);
   return card;
 }
@@ -65,7 +93,8 @@ function crowdPanel(room) {
 function resultCard(room) {
   const g = gameById(room.gameId); const r = room.result; if (!r) return null;
   return h('div', { class: 'result-card', style: `--gc:${g.color}` }, h('div', { style: 'font-size:44px' }, r.winners.length ? '🏆' : '🏁'), h('div', { class: 'big' }, r.label), r.winners.length ? h('p', {}, `Gagnant(s) : ${r.winners.join(', ')}`) : null,
-    r.scores.length ? h('table', { class: 'tbl', style: 'max-width:520px;margin:10px auto 0' }, r.scores.slice(0, 10).map((s, i) => h('tr', {}, h('td', {}, i + 1), h('td', {}, h('span', { class: 'pill-comm', style: `background:${commColor(s.community, room.communities)}` }), s.name), h('td', { style: 'text-align:right' }, Math.round(s.score))))) : null);
+    r.scores.length ? h('table', { class: 'tbl', style: 'max-width:520px;margin:10px auto 0' }, r.scores.slice(0, 10).map((s, i) => h('tr', {}, h('td', {}, i + 1), h('td', {}, h('span', { class: 'pill-comm', style: `background:${commColor(s.community, room.communities)}` }), s.name), h('td', { style: 'text-align:right' }, Math.round(s.score))))) : null,
+    room.lastXp?.length ? h('div', { class: 'xp-list' }, h('b', { class: 'small' }, '✨ XP gagnée'), room.lastXp.slice(0, 12).map((x) => h('span', { class: 'tag' }, `${nameTag(x.icons, x.name)} +${x.gained}${x.level ? ` · ${x.level} !` : ''}`))) : null);
 }
 
 function voicePanel(room, state, rerender) {
@@ -83,9 +112,12 @@ function voicePanel(room, state, rerender) {
 function lobbyPanel(room) {
   const g = gameById(room.gameId); const me = room.me;
   const box = h('div', { class: 'card grid', style: `--gc:${g.color}` }, h('h2', { style: 'margin:0' }, `${g.icon} ${g.name}`), h('p', { class: 'muted' }, g.tagline));
-  box.append(h('div', { class: 'row' }, h('span', { class: 'tag' }, `${room.counts.players} viewer(s) prêt(s) à jouer`), h('span', { class: 'tag' }, `${room.counts.members} connecté(s)`), h('span', { class: 'tag' }, `jusqu’à ${g.maxPlayers} joueurs`)));
+  box.append(h('div', { class: 'row' }, room.roomSettings.bots ? h('span', { class: 'tag' }, `+ jusqu’à ${room.roomSettings.bots} bot(s) 🤖 (${room.roomSettings.botLevel})`) : null, h('span', { class: 'tag' }, `${room.counts.players} viewer(s) prêt(s) à jouer`), h('span', { class: 'tag' }, `${room.counts.members} connecté(s)`), h('span', { class: 'tag' }, `jusqu’à ${g.maxPlayers} joueurs`)));
   if (me.memberId?.startsWith('v:')) box.append(h('div', { class: 'row' }, h('button', { class: 'btn big ' + (me.wantsToPlay ? '' : 'primary'), onclick: () => act('lobby.play', { want: !me.wantsToPlay }) }, me.wantsToPlay ? '✅ Inscrit — se désinscrire' : '🙋 Je veux jouer'), h('button', { class: 'btn', onclick: () => showTutorial(g, { force: true }) }, '▶ Tutoriel')), h('p', { class: 'small muted' }, me.wantsToPlay ? 'Tu seras dans la prochaine partie si une place est libre. Sinon, tu participes depuis la foule.' : 'Pas envie de jouer ? Reste dans la foule : votes et paris pendant la partie.'));
   else if (me.isHost || me.isCohost) box.append(h('p', { class: 'small muted' }, 'Tu joues en tant que streamer. Lance la partie depuis la gestion.'));
+  const cd = countdownEl(room); if (cd) box.append(cd);
+  const ll = lobbyList(room); if (ll) box.append(h('div', { class: 'small muted' }, 'Prêts à jouer :'), ll);
+  if (me.memberId?.startsWith('v:')) box.append(h('p', { class: 'small' }, h('a', { href: '/personnage', 'data-link': true }, `✨ Niveau ${me.level} : personnalise ton personnage`)));
   box.append(h('details', {}, h('summary', {}, 'Comment jouer ?'), h('p', {}, g.docs.principe), h('ul', {}, g.docs.regles.map((r) => h('li', { class: 'small' }, r))), h('p', { class: 'small' }, h('b', {}, 'Victoire : '), g.docs.victoire)));
   return box;
 }
@@ -98,7 +130,7 @@ export async function roomPage(app, code, mode, q) {
   const head = h('div'); const main = h('div', { class: 'gview-host' }); const side = h('div', { class: 'side' });
   const layout = h('div', { class: 'room-layout' }, h('div', { class: 'grid' }, main), side);
   let gv = null; let gvGame = '';
-  const mountGame = () => { if (!state.room) return; if (gvGame !== state.room.gameId || !gv) { gv?.destroy(); main.innerHTML = ''; gv = createGameView(main, { send: gameAction, crowd: crowdAct }); gvGame = state.room.gameId; if (state.view) gv.update(state.view); } };
+  const mountGame = () => { if (!state.room) return; if (gvGame !== state.room.gameId || !gv) { gv?.destroy(); main.innerHTML = ''; gv = createGameView(main, { send: gameAction, crowd: crowdAct, onTick: () => play('tick') }); gvGame = state.room.gameId; if (state.view) gv.update(state.view); } };
 
   const doJoin = async (payload) => {
     try { const r = await join(payload); return r; } catch (e) { app.innerHTML = ''; app.append(h('div', { class: 'card', style: 'max-width:520px;margin:40px auto' }, h('h2', {}, 'Impossible d’entrer'), h('p', { class: 'muted' }, e.message), h('a', { class: 'btn', href: '/', 'data-link': true }, 'Accueil'))); return null; }
@@ -132,9 +164,12 @@ export async function roomPage(app, code, mode, q) {
     const g = gameById(room.gameId);
     setTitle(`${g.name} · ${room.code}`);
     head.innerHTML = ''; head.append(roomHead(room, mode));
+    const bn = bannerEl(room); if (bn) head.append(bn);
+    if (mode === 'viewer') syncBanner(room.ads); else removeBanner();
     if (room.paused) head.append(h('div', { class: 'notice warn', style: 'margin-bottom:12px' }, `⏸ ${room.pausedReason || 'Partie en pause.'}`));
     side.innerHTML = '';
     if (mode === 'manage') { manageUI.render(room); side.append(publicPreview(state), chatPanel(room, state)); return; }
+    if (room.series) side.append(seriesCard(room));
     if (mode === 'viewer' && !room.me.playing) side.append(crowdPanel(room));
     side.append(chatPanel(room, state), voicePanel(room, state, renderRoom));
     // zone principale
@@ -149,12 +184,24 @@ export async function roomPage(app, code, mode, q) {
   };
 
   renderRoom(); if (state.view && mode === 'manage') state.preview?.update(state.view); else if (state.view && state.room?.status !== 'lobby') { mountGame(); }
-  offs.push(on('room', (m) => { const prev = state.room; state.room = m.room; if (prev && prev.status !== m.room.status && m.room.status === 'playing') state.tutoShown = false; renderRoom(); }));
+  offs.push(on('room', (m) => {
+    const prev = state.room; state.room = m.room;
+    if (prev && prev.status !== m.room.status) {
+      if (m.room.status === 'playing') { state.tutoShown = false; play('start'); }
+      if (m.room.status === 'ended') { play('win'); if (mode === 'viewer') endOfGameAd(m.room.ads); }
+    }
+    if (m.room.banner && (!prev?.banner || prev.banner.text !== m.room.banner.text)) play(m.room.banner.kind === 'series' ? 'win' : 'support');
+    renderRoom();
+  }));
+  const reactLayer = h('div', { class: 'react-layer' }); document.body.append(reactLayer);
+  offs.push(on('react', (m) => { if (mode === 'manage') return; floatReactions(m.items, reactLayer); play('react'); }));
+  offs.push(() => reactLayer.remove());
+  offs.push(on('toast', (m) => { if (/^\+\d+ XP|🏅/.test(m.msg)) play('xp'); else if (/^⚡/.test(m.msg)) play('event'); }));
   offs.push(on('view', (m) => { clock.recvAt = performance.now(); state.view = m.view; if (mode === 'manage') { state.preview?.update(m.view); return; } if (state.room?.status !== 'lobby' && m.view) { mountGame(); gv.update(m.view); } }));
   offs.push(on('kicked', (m) => { leave(); app.innerHTML = ''; app.append(h('div', { class: 'card', style: 'max-width:520px;margin:40px auto' }, h('h2', {}, 'Déconnecté de la salle'), h('p', { class: 'muted' }, m.reason), h('a', { class: 'btn', href: '/', 'data-link': true }, 'Accueil'))); }));
   offs.push(on('joinError', (e) => toast('Reconnexion à la salle impossible : ' + e.message, true)));
   offs.push(on('state', (s) => { document.querySelector('.conn-lost')?.remove(); if (s !== 'open') document.body.append(h('div', { class: 'notice warn conn-lost' }, '⚡ Connexion perdue, reconnexion…')); }));
-  return () => { offs.forEach((f) => f()); state.voice?.destroy(); gv?.destroy(); state.preview?.destroy(); leave(); document.querySelector('.conn-lost')?.remove(); };
+  return () => { offs.forEach((f) => f()); state.voice?.destroy(); gv?.destroy(); state.preview?.destroy(); leave(); removeBanner(); document.querySelector('.conn-lost')?.remove(); };
 }
 
 function streamerLobby(room) {
@@ -214,7 +261,10 @@ function tabPartie(body, room, can) {
   else row.append(h('button', { class: 'btn primary big', disabled: !can('start'), onclick: () => act('room.start') }, room.status === 'ended' ? '🔁 Rejouer' : '▶ Lancer la partie'), room.status === 'ended' ? h('button', { class: 'btn', disabled: !can('start'), onclick: () => act('room.lobby') }, 'Retour à la salle d’attente') : null);
   ctl.append(row, h('div', { class: 'small muted' }, `${room.counts.players} viewer(s) inscrit(s) · ${room.counts.members} connecté(s) · ${g.minPlayers}–${g.maxPlayers} participants (streamers compris).`));
   if (room.result) ctl.append(h('div', { class: 'notice' }, `Dernier résultat : ${room.result.label}`));
+  // compte à rebours (affiché aux viewers et sur les widgets OBS) et clip
+  ctl.append(h('div', { class: 'row' }, h('span', { class: 'small muted' }, '⏳ Annoncer la prochaine partie dans :'), [2, 5, 10].map((n) => h('button', { class: 'btn small ghost', disabled: !can('start'), onclick: () => act('room.countdown', { minutes: n }) }, `${n} min`)), room.nextIn ? h('button', { class: 'btn small ghost', onclick: () => act('room.countdown', { minutes: 0 }) }, 'Annuler') : null, room.clipAvailable ? clipButton() : null));
   body.append(ctl);
+  body.append(seriesManager(room, can));
   // événements
   if (g.events.length) body.append(h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '⚡ Événements'), h('div', { class: 'row' }, g.events.map((e) => h('button', { class: 'btn small', title: e.description, disabled: !can('events') || room.status !== 'playing', onclick: () => act('room.event', { id: e.id }) }, e.label))), h('div', { class: 'small dim' }, g.events.map((e) => `${e.label} : ${e.description}`).join(' · '))));
   // choix du jeu
@@ -231,11 +281,27 @@ function tabPartie(body, room, can) {
     return s.type === 'boolean' ? h('label', { class: 'check' }, el, s.label) : h('label', { class: 'field' }, s.label, el);
   });
   const rs = room.roomSettings;
-  const r = { selectMode: h('select', {}, h('option', { value: 'first', selected: rs.selectMode === 'first' }, 'Premiers inscrits'), h('option', { value: 'random', selected: rs.selectMode === 'random' }, 'Tirage au sort')), crowdVotes: h('input', { type: 'checkbox', checked: rs.crowdVotes }), crowdVoteEvery: h('input', { type: 'number', value: rs.crowdVoteEvery, min: 20, max: 600 }), bets: h('input', { type: 'checkbox', checked: rs.bets }), chatCommands: h('input', { type: 'checkbox', checked: rs.chatCommands }), allowGuests: h('input', { type: 'checkbox', checked: rs.allowGuests }), voice: h('input', { type: 'checkbox', checked: rs.voice, disabled: !room.voice || !session.features.voice }) };
-  const save = h('button', { class: 'btn primary', disabled: !can('settings'), onclick: () => { const settings = {}; for (const [k, { el, s }] of Object.entries(inputs)) settings[k] = s.type === 'boolean' ? el.checked : s.type === 'number' ? Number(el.value) : el.value; act('room.settings', { settings, roomSettings: { selectMode: r.selectMode.value, crowdVotes: r.crowdVotes.checked, crowdVoteEvery: Number(r.crowdVoteEvery.value), bets: r.bets.checked, chatCommands: r.chatCommands.checked, allowGuests: r.allowGuests.checked, voice: r.voice.checked } }).then(() => toast('Paramètres enregistrés.')); } }, 'Enregistrer les paramètres');
+  const r = { selectMode: h('select', {}, h('option', { value: 'first', selected: rs.selectMode === 'first' }, 'Premiers inscrits'), h('option', { value: 'random', selected: rs.selectMode === 'random' }, 'Tirage au sort')), crowdVotes: h('input', { type: 'checkbox', checked: rs.crowdVotes }), supporterPriority: h('input', { type: 'checkbox', checked: rs.supporterPriority }), supportEvents: h('input', { type: 'checkbox', checked: rs.supportEvents }), reactions: h('input', { type: 'checkbox', checked: rs.reactions }), autoNext: h('input', { type: 'checkbox', checked: rs.autoNext }), bots: h('input', { type: 'number', value: rs.bots ?? 0, min: 0, max: 20, style: 'width:90px' }), botLevel: h('select', {}, [['facile', 'Facile : lents, maladroits, font des fautes'], ['moyen', 'Moyen : réactions correctes'], ['difficile', 'Difficile : rapides, précis, répondent juste']].map(([v, l]) => h('option', { value: v, selected: (rs.botLevel || 'moyen') === v }, l))), crowdVoteEvery: h('input', { type: 'number', value: rs.crowdVoteEvery, min: 20, max: 600 }), bets: h('input', { type: 'checkbox', checked: rs.bets }), chatCommands: h('input', { type: 'checkbox', checked: rs.chatCommands }), allowGuests: h('input', { type: 'checkbox', checked: rs.allowGuests }), voice: h('input', { type: 'checkbox', checked: rs.voice, disabled: !room.voice || !session.features.voice }) };
+  const save = h('button', { class: 'btn primary', disabled: !can('settings'), onclick: () => { const settings = {}; for (const [k, { el, s }] of Object.entries(inputs)) settings[k] = s.type === 'boolean' ? el.checked : s.type === 'number' ? Number(el.value) : el.value; act('room.settings', { settings, roomSettings: { selectMode: r.selectMode.value, crowdVotes: r.crowdVotes.checked, crowdVoteEvery: Number(r.crowdVoteEvery.value), bets: r.bets.checked, chatCommands: r.chatCommands.checked, allowGuests: r.allowGuests.checked, voice: r.voice.checked, supporterPriority: r.supporterPriority.checked, supportEvents: r.supportEvents.checked, reactions: r.reactions.checked, autoNext: r.autoNext.checked, bots: Number(r.bots.value), botLevel: r.botLevel.value } }).then(() => toast('Paramètres enregistrés.')); } }, 'Enregistrer les paramètres');
   body.append(h('div', { class: 'grid cols-2', style: 'margin-top:14px' },
     h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🎲 Jeu et règles'), h('label', { class: 'field' }, 'Jeu de la salle', sel), ...fields, fields.length ? null : h('p', { class: 'muted small' }, 'Ce jeu n’a pas de paramètre.'), room.status === 'playing' ? h('p', { class: 'small dim' }, 'Les nouveaux paramètres s’appliquent à la prochaine partie.') : null),
-    h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🏠 Salle'), h('label', { class: 'field' }, 'Sélection des joueurs', r.selectMode), h('label', { class: 'check' }, r.crowdVotes, 'Votes d’événements de la foule'), h('label', { class: 'field' }, 'Intervalle entre deux votes (s)', r.crowdVoteEvery), h('label', { class: 'check' }, r.bets, 'Paris de la foule (points virtuels)'), h('label', { class: 'check' }, r.chatCommands, 'Commandes du chat Twitch/YouTube'), h('label', { class: 'check' }, r.allowGuests, 'Viewers invités (sans profil) autorisés'), h('label', { class: 'check' }, r.voice, session.features.voice ? 'Vocal (expérimental)' : 'Vocal (désactivé sur ce serveur)'), save)));
+    h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🏠 Salle'), h('label', { class: 'field' }, 'Sélection des joueurs', r.selectMode), h('label', { class: 'check' }, r.crowdVotes, 'Votes d’événements de la foule'), h('label', { class: 'field' }, 'Intervalle entre deux votes (s)', r.crowdVoteEvery), h('label', { class: 'check' }, r.bets, 'Paris de la foule (points virtuels)'), h('label', { class: 'check' }, r.chatCommands, 'Commandes du chat Twitch/YouTube'), h('label', { class: 'check' }, r.allowGuests, 'Viewers invités (sans profil) autorisés'), h('label', { class: 'check' }, r.supporterPriority, '💜 Abonnés et VIP prioritaires pour jouer'), h('label', { class: 'check' }, r.supportEvents, '💜 Abonnements et bits déclenchent un événement en jeu'), h('label', { class: 'check' }, r.reactions, 'Réactions émojis sur le stream'), h('label', { class: 'check' }, r.autoNext, 'Soirée : jeu suivant automatique (20 s)'), h('label', { class: 'field' }, '🤖 Bots pour compléter la partie (0 à 20, seulement sur les places libres)', r.bots), h('label', { class: 'field' }, 'Niveau des bots', r.botLevel), h('p', { class: 'small dim' }, 'Les bots tournent sur le serveur : ils n’utilisent aucune connexion. Toujours signalés par 🤖, sans XP ni classement.'), h('label', { class: 'check' }, r.voice, session.features.voice ? 'Vocal (expérimental)' : 'Vocal (désactivé sur ce serveur)'), save)));
+}
+
+function seriesManager(room, can) {
+  const box = h('div', { class: 'card grid', style: 'margin-top:14px' }, h('h3', { style: 'margin:0' }, '🎉 Mode soirée'));
+  if (room.series && !room.series.done) {
+    box.append(seriesCard(room), h('div', { class: 'row' }, h('button', { class: 'btn primary', disabled: !can('start') || room.status === 'playing', onclick: () => act('series.next') }, room.status === 'lobby' && room.series.idx === 0 ? '▶ Lancer le premier jeu' : '⏭ Jeu suivant'), h('button', { class: 'btn ghost', disabled: !can('start'), onclick: () => { if (confirm('Arrêter la soirée ? Le classement cumulé sera perdu.')) act('series.stop'); } }, 'Arrêter la soirée')));
+    return box;
+  }
+  if (room.series?.done) box.append(seriesCard(room));
+  const picked = [];
+  const list = h('div', { class: 'small muted' }, 'Aucun jeu choisi.');
+  const redraw = () => { list.textContent = picked.length ? picked.map((id, i) => `${i + 1}. ${gameById(id).name}`).join(' → ') : 'Aucun jeu choisi.'; };
+  const grid = h('div', { class: 'pick-grid' }, GAMES.map((g) => h('button', { class: 'btn small ghost', onclick: (e) => { const i = picked.indexOf(g.id); if (i >= 0) picked.splice(i, 1); else if (picked.length < 10) picked.push(g.id); e.currentTarget.classList.toggle('primary', picked.includes(g.id)); redraw(); } }, `${g.icon} ${g.name}`)));
+  box.append(h('p', { class: 'small muted' }, 'Enchaîne 2 à 10 jeux : 10 points pour le vainqueur de chaque jeu, puis selon le classement, 2 points de participation. Podium final annoncé sur le stream (et dans le chat Twitch si connecté).'), grid, list,
+    h('button', { class: 'btn primary', disabled: !can('start'), onclick: () => act('series.start', { games: picked }) }, 'Préparer la soirée'));
+  return box;
 }
 
 function memberActions(m, room, can) {
@@ -246,7 +312,7 @@ function memberActions(m, room, can) {
 function tabJoueurs(body, room, can) {
   const members = (room.members || []).filter((m) => m.online || m.playing);
   const queue = members.filter((m) => m.wantsToPlay && m.kind === 'viewer');
-  const list = (arr) => arr.length ? h('div', {}, arr.map((m) => h('div', { class: 'member' }, h('span', { class: 'dot ' + (m.online ? 'on' : '') }), h('span', { class: 'pill-comm', style: `background:${commColor(m.community, room.communities)}`, title: m.community }), h('span', { class: 'name' }, m.name, m.playing ? ' 🎮' : ''), memberActions(m, room, can)))) : h('div', { class: 'empty' }, 'Personne.');
+  const list = (arr) => arr.length ? h('div', {}, arr.map((m) => h('div', { class: 'member' }, h('span', { class: 'dot ' + (m.online ? 'on' : '') }), h('span', { class: 'pill-comm', style: `background:${commColor(m.community, room.communities)}`, title: m.community }), h('span', { class: 'name' }, nameTag(m.icons, m.name), m.playing ? ' 🎮' : '', m.kind === 'viewer' ? h('small', { class: 'dim' }, ` niv. ${m.level}`) : null), memberActions(m, room, can)))) : h('div', { class: 'empty' }, 'Personne.');
   body.append(h('div', { class: 'card' }, h('h3', {}, `🙋 File des joueurs (${queue.length})`), h('p', { class: 'small muted' }, 'Les prioritaires passent en premier, puis selon le mode de sélection (premiers inscrits ou tirage).'), list(queue)),
     h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, `👥 Connectés (${members.length})`), list(members)),
     room.participants ? h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, '🎮 Participants de la partie'), h('div', {}, room.participants.map((p) => h('div', { class: 'member' }, h('span', { class: 'pill-comm', style: `background:${commColor(p.community, room.communities)}` }), h('span', { class: 'name' }, p.name, p.isStreamer ? ' (streamer)' : ''), p.left ? h('span', { class: 'tag off' }, 'parti') : null)))) : null,
@@ -289,7 +355,11 @@ function tabEcrans(body, room) {
     h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '1. Gestion (cet écran)'), h('p', { class: 'small muted' }, 'Privé : streamer, co-streamers, modérateurs.'), copyField(`${location.origin}/salle/${room.code}/gestion`)),
     h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '2. Mon écran de jeu'), h('p', { class: 'small muted' }, 'Privé : là où le streamer joue, avec ses informations secrètes. Ne pas capturer.'), h('a', { class: 'btn primary', href: `/salle/${room.code}/streamer`, target: '_blank' }, 'Ouvrir dans un nouvel onglet')),
     h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '3. Écran public pour OBS'), mine ? [h('p', { class: 'small muted' }, 'Source navigateur 1920 × 1080. Lien stable : il suit automatiquement ta salle en cours.'), copyField(`${location.origin}/obs/${p.slug}?k=${p.obsKey}`), h('a', { class: 'btn small ghost', href: `/obs/${p.slug}?k=${p.obsKey}`, target: '_blank' }, 'Prévisualiser')] : h('p', { class: 'small muted' }, 'Chaque streamer trouve son lien OBS dans son tableau de bord.')),
-    h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🎟️ Lien des viewers'), h('p', { class: 'small muted' }, `Code à annoncer : ${room.code}`), copyField(`${location.origin}/salle/${room.code}`))));
+    h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🎟️ Lien des viewers'), h('p', { class: 'small muted' }, `Code à annoncer : ${room.code}`), copyField(`${location.origin}/salle/${room.code}`)),
+    mine ? h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🧩 Widgets OBS séparés'), h('p', { class: 'small muted' }, 'Sources navigateur à placer où tu veux (fond transparent). Mêmes liens stables que l’écran public.'),
+      h('b', { class: 'small' }, 'Classement en direct (partie ou soirée) — 500 × 700'), copyField(`${location.origin}/obs/${p.slug}/classement?k=${p.obsKey}`),
+      h('b', { class: 'small' }, 'Rejoindre : QR code, code et compte à rebours — 500 × 600'), copyField(`${location.origin}/obs/${p.slug}/rejoindre?k=${p.obsKey}`),
+      h('p', { class: 'small dim' }, 'Ajoute &son=1 à la fin d’un lien pour que l’écran joue les sons (OBS : coche « Contrôler l’audio via OBS »).')) : null));
 }
 
 function tabStats(body, room) {
@@ -298,31 +368,85 @@ function tabStats(body, room) {
     h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, 'Capacité de la plateforme'), room.capacity ? [h('div', { class: 'bar' }, h('i', { style: `width:${(room.capacity.connected / room.capacity.limit) * 100}%;background:var(--accent)` })), h('p', { class: 'small' }, `${room.capacity.connected}/${room.capacity.limit} connexions · ${room.capacity.waiting} en attente`)] : null, h('p', { class: 'small muted' }, `${room.counts.members} connecté(s) dans cette salle.`), h('a', { class: 'btn small', href: `/classements`, 'data-link': true }, 'Classements généraux et par communauté'))));
 }
 
-// ---------- Écran public OBS (interface 3) ----------
-export async function obsPage(app, slug, key) {
+// ---------- Écran public OBS (interface 3) et widgets séparés ----------
+export async function obsPage(app, slug, key, widget = '', sound = false) {
   document.body.classList.add('obs');
+  if (widget) { document.body.classList.add('obs-widget'); document.documentElement.classList.add('obs-widget'); }
   await whenReady();
-  const wrap = h('div', { class: 'obs-wrap' }); app.append(wrap);
-  const headBox = h('div'); const result = h('div'); const gvHost = h('div'); const crowdBox = h('div');
-  wrap.append(headBox, result, gvHost, crowdBox);
-  let gv = null; let gameId = ''; let room = null; let lastView = null;
-  const idle = (name) => { gv?.destroy(); gv = null; gameId = ''; headBox.innerHTML = ''; result.innerHTML = ''; crowdBox.innerHTML = ''; gvHost.innerHTML = ''; gvHost.append(h('div', { class: 'obs-idle' }, h('div', {}, h('img', { src: '/favicon.svg', alt: '', width: 96, height: 96, style: 'margin:0 auto 12px' }), h('h1', {}, `${name} prépare une partie…`), h('p', { class: 'muted' }, 'Brouhaha')))); };
+  const wrap = h('div', { class: 'obs-wrap' + (widget ? ' widget ' + widget : '') }); app.append(wrap);
+  const reactLayer = h('div', { class: 'react-layer' });
+  const headBox = h('div'); const bannerBox = h('div'); const result = h('div'); const gvHost = h('div'); const crowdBox = h('div'); const seriesBox = h('div');
+  if (!widget) wrap.append(headBox, bannerBox, result, gvHost, crowdBox, seriesBox, reactLayer);
+  let gv = null; let gameId = ''; let room = null; let lastView = null; let streamerName = '';
+  const joinUrl = (code) => `${location.origin}/salle/${code}`;
+  const idle = (name) => {
+    streamerName = name; room = null;
+    if (widget) return drawWidget();
+    gv?.destroy(); gv = null; gameId = ''; headBox.innerHTML = ''; bannerBox.innerHTML = ''; result.innerHTML = ''; crowdBox.innerHTML = ''; seriesBox.innerHTML = ''; gvHost.innerHTML = '';
+    gvHost.append(h('div', { class: 'obs-idle' }, h('div', {}, h('img', { src: '/favicon.svg', alt: '', width: 96, height: 96, style: 'margin:0 auto 12px' }), h('h1', {}, `${name} prépare une partie…`), h('p', { class: 'muted' }, 'Brouhaha'))));
+  };
+  // ----- widgets -----
+  let lastScores = null; let qrFor = '';
+  async function qrSvg(text) {
+    await loadScript('/vendor/qrcode.js');
+    const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+    return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  }
+  async function drawWidget() {
+    wrap.innerHTML = '';
+    if (widget === 'rejoindre') {
+      if (!room) { wrap.append(h('div', { class: 'wcard' }, h('img', { src: '/favicon.svg', width: 64, height: 64 }), h('h2', {}, `${streamerName || 'Le streamer'} prépare une partie`), h('p', { class: 'muted' }, 'Brouhaha'))); return; }
+      const url = joinUrl(room.code); const qr = h('div', { class: 'qr' });
+      if (qrFor !== url) qrFor = url;
+      qrSvg(url).then((svg) => { qr.innerHTML = svg; }).catch(() => qr.append(h('p', { class: 'small' }, url)));
+      const g = gameById(room.gameId);
+      const cd = room.nextIn ? `${Math.floor(room.nextIn / 60)}:${String(room.nextIn % 60).padStart(2, '0')}` : '';
+      wrap.append(h('div', { class: 'wcard', style: `--gc:${g.color}` }, h('div', { class: 'wtitle' }, `${g.icon} ${g.name}`), qr, h('div', { class: 'wcode' }, room.code), h('div', { class: 'small' }, url.replace(/^https?:\/\//, '')),
+        cd ? h('div', { class: 'wcount' }, `Prochaine partie dans ${cd}`) : room.status === 'playing' ? h('div', { class: 'wcount live' }, '● Partie en cours : inscris-toi pour la suivante') : h('div', { class: 'wcount' }, `${room.counts.players} joueur(s) prêt(s)`)));
+      return;
+    }
+    if (widget === 'classement') {
+      const box = h('div', { class: 'wcard rank' });
+      if (room?.series) { box.append(h('div', { class: 'wtitle' }, `🎉 Soirée · jeu ${Math.min(room.series.idx + 1, room.series.games.length)}/${room.series.games.length}`)); room.series.standings.slice(0, 10).forEach((v, i) => box.append(h('div', { class: 'wrow' }, h('span', {}, ['🥇', '🥈', '🥉'][i] || i + 1), h('span', { class: 'n' }, nameTag(v.icons, v.name)), h('b', {}, v.points)))); }
+      else if (room?.result) { box.append(h('div', { class: 'wtitle' }, '🏆 ' + room.result.label)); room.result.scores.slice(0, 10).forEach((v, i) => box.append(h('div', { class: 'wrow' }, h('span', {}, i + 1), h('span', { class: 'n' }, v.name), h('b', {}, Math.round(v.score))))); }
+      else if (lastScores) { box.append(h('div', { class: 'wtitle' }, lastScores.title)); lastScores.rows.slice(0, 10).forEach((r, i) => box.append(h('div', { class: 'wrow' }, h('span', {}, i + 1), h('span', { class: 'n' }, r.name), h('b', {}, r.value)))); }
+      else box.append(h('div', { class: 'wtitle' }, room ? `${gameById(room.gameId).icon} ${gameById(room.gameId).name}` : 'Classement'), h('p', { class: 'muted small' }, 'Le classement s’affiche pendant la partie.'));
+      wrap.append(box);
+    }
+  }
   const offs = [
     on('obs.idle', (m) => idle(m.streamer)),
+    on('react', (m) => { if (!widget) { floatReactions(m.items, reactLayer); if (sound) play('react', true); } }),
     on('room', (m) => {
-      room = m.room; const g = gameById(room.gameId);
+      const prev = room; room = m.room; const g = gameById(room.gameId);
       setTitle(`OBS · ${g.name}`);
+      if (sound && prev && prev.status !== room.status) play(room.status === 'playing' ? 'start' : room.status === 'ended' ? 'win' : 'tick', true);
+      if (sound && room.banner && prev?.banner?.text !== room.banner.text) play('support', true);
+      if (widget) return drawWidget();
       headBox.innerHTML = '';
       headBox.append(h('div', { class: 'obs-head', style: `--gc:${g.color}` }, h('span', { class: 'gi' }, g.icon), h('span', { class: 't' }, g.name), h('span', { class: 'obs-join' }, `Rejoins sur ${location.host} · code `, h('b', {}, room.code)), room.cohosts.length ? h('span', { class: 'tag' }, `🤝 ${[room.host.name, ...room.cohosts.map((c) => c.name)].join(' × ')}`) : null));
+      bannerBox.innerHTML = ''; const bn = bannerEl(room); if (bn) bannerBox.append(bn);
       result.innerHTML = ''; if (room.status === 'ended') { const rc = resultCard(room); if (rc) result.append(rc); }
+      seriesBox.innerHTML = ''; if (room.series && room.status !== 'playing') seriesBox.append(seriesCard(room));
       crowdBox.innerHTML = '';
       if (room.crowd.vote) { const total = room.crowd.vote.options.reduce((a, o) => a + o.count, 0) || 1; crowdBox.append(h('div', { class: 'card' }, h('h3', {}, `🗳️ Vote du chat — ${room.crowd.vote.endsIn} s (tape !vote 1, 2 ou 3)`), room.crowd.vote.options.map((o, i) => h('div', { class: 'vote-opt' }, h('b', {}, `${i + 1}. ${o.label}`), h('b', {}, o.count), h('div', { class: 'bar' }, h('i', { style: `width:${(o.count / total) * 100}%;background:${g.color}` })))))); }
       if (room.crowd.betsOpen) crowdBox.append(h('div', { class: 'card small' }, `💰 Paris ouverts : !parie streamer 20 ou !parie viewers 20 — cagnotte ${room.crowd.betTotals.streamer} / ${room.crowd.betTotals.viewers}`));
-      if (room.status !== 'lobby' && !gv && lastView) { gvHost.innerHTML = ''; gv = createGameView(gvHost, { send() {}, crowd() {}, obs: true }); gameId = room.gameId; gv.update(lastView); }
-      if (room.status === 'lobby') { lastView = null; gv?.destroy(); gv = null; gameId = ''; gvHost.innerHTML = ''; gvHost.append(h('div', { class: 'obs-idle' }, h('div', {}, h('div', { style: 'font-size:64px' }, g.icon), h('h1', {}, g.name), h('p', { class: 'muted', style: 'font-size:20px' }, g.tagline), h('p', { style: 'font-size:22px' }, `👉 ${location.host}/salle/${room.code}`), h('p', { class: 'muted' }, `${room.counts.players} joueur(s) inscrit(s)`)))); }
+      if (room.status !== 'lobby' && !gv && lastView) { gvHost.innerHTML = ''; gv = createGameView(gvHost, { send() {}, crowd() {}, obs: true, onTick: () => sound && play('tick', true) }); gameId = room.gameId; gv.update(lastView); }
+      if (room.status === 'lobby') {
+        lastView = null; gv?.destroy(); gv = null; gameId = ''; gvHost.innerHTML = '';
+        const cd = room.nextIn ? `${Math.floor(room.nextIn / 60)}:${String(room.nextIn % 60).padStart(2, '0')}` : '';
+        gvHost.append(h('div', { class: 'obs-idle' }, h('div', {}, h('div', { style: 'font-size:64px' }, g.icon), h('h1', {}, g.name), h('p', { class: 'muted', style: 'font-size:20px' }, g.tagline), h('p', { style: 'font-size:22px' }, `👉 ${location.host}/salle/${room.code}`), cd ? h('p', { style: 'font-size:26px' }, `⏳ Début dans ${cd}`) : null, h('p', { class: 'muted' }, `${room.counts.players} joueur(s) inscrit(s)`), lobbyList(room))));
+      }
     }),
-    on('view', (m) => { clock.recvAt = performance.now(); if (m.view) lastView = m.view; if (!room || room.status === 'lobby' || !m.view) return; if (!gv || gameId !== room.gameId) { gv?.destroy(); gvHost.innerHTML = ''; gv = createGameView(gvHost, { send() {}, crowd() {}, obs: true }); gameId = room.gameId; } gv.update(m.view); lastView = m.view; }),
+    on('view', (m) => {
+      clock.recvAt = performance.now(); if (m.view) lastView = m.view;
+      if (widget) { const sc = m.view?.widgets?.find((w) => w.t === 'scores'); if (sc && widget === 'classement') { const sig = JSON.stringify(sc); if (sig !== JSON.stringify(lastScores)) { lastScores = sc; drawWidget(); } } return; }
+      if (!room || room.status === 'lobby' || !m.view) return;
+      if (!gv || gameId !== room.gameId) { gv?.destroy(); gvHost.innerHTML = ''; gv = createGameView(gvHost, { send() {}, crowd() {}, obs: true, onTick: () => sound && play('tick', true) }); gameId = room.gameId; }
+      gv.update(m.view); lastView = m.view;
+    }),
   ];
   try { await join({ as: 'public', slug, obsKey: key }); } catch (e) { offs.forEach((f) => f()); wrap.innerHTML = ''; wrap.append(h('div', { class: 'obs-idle' }, h('div', {}, h('h1', {}, 'Lien OBS invalide'), h('p', { class: 'muted' }, e.message)))); return () => {}; }
-  return () => { offs.forEach((f) => f()); gv?.destroy(); leave(); document.body.classList.remove('obs'); };
+  if (widget && !room) drawWidget();
+  return () => { offs.forEach((f) => f()); gv?.destroy(); leave(); document.body.classList.remove('obs', 'obs-widget'); document.documentElement.classList.remove('obs-widget'); };
 }

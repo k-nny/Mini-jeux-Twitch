@@ -13,3 +13,9 @@
 6. **Communauté** : tu es rattaché à la communauté du streamer dont tu as suivi le lien. Tes victoires comptent pour elle dans les **Classements**.
 7. **Déconnexion** : tu as 30 s pour revenir et retrouver ta place.
 8. **Règles de conduite** : le streamer et ses modérateurs peuvent te mettre en sourdine, t’exclure 5 minutes ou te bannir de la salle.
+9. **Mon perso** : chaque partie rapporte de l’XP (10 pour jouer, +25 si tu gagnes, + ton score ; 5 si tu suis depuis la foule). Les niveaux débloquent couleurs, formes, accessoires, auras et titres, visibles dans les jeux sans rôle caché et à côté de ton pseudo. Il y a aussi 12 succès à débloquer, et un classement qui repart à zéro chaque mois.
+10. **Compte Twitch** : lie-le depuis « Mon perso » pour afficher ton badge d’abonné 💜 ou de VIP 💎. Tes abonnements et tes bits te rapportent alors de l’XP. Brouhaha ne demande aucune permission : Twitch confirme seulement ton pseudo.
+11. **Depuis le chat Twitch, sans ouvrir le site** : `!vote`, `!parie`, et les commandes propres à 10 jeux (voir leur page). Tu y gagnes aussi de l’XP de participation. `!joue` te renvoie le lien pour jouer.
+12. **Réactions** : les émojis sous le chat s’envolent sur le stream. Dans le chat Twitch, un message composé d’une seule émote fait pareil.
+13. **Démos** : chaque jeu a une vidéo de démonstration (bouton « 🎬 démo »).
+14. **Confort** : dans les paramètres, mode daltonien, texte agrandi, animations réduites, sons et musique.

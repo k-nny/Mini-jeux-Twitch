@@ -56,7 +56,41 @@ Chaque message est un objet JSON `{ t, ...}`. Un message client qui porte un `ri
 - modération : `member.kick`, `member.ban`, `member.unban`, `member.mute`, `member.priority`, `member.bench` ;
 - participation : `lobby.play`, `game` (action de jeu), `chat`, `crowd.act`, `crowd.vote`, `crowd.bet`.
 
-**Serveur → client** : `info`, `queued`, `admitted`, `rejected` (capacité), `room` (état de salle adapté à la connexion), `view` (vue de jeu), `toast`, `kicked`, `obs.idle`, `voice`, `rtc`.
+**Client → serveur (nouveautés)** :
+- progression : `viewer.progress`, `viewer.look` ;
+- Twitch et Discord : `twitch.begin`, `twitch.unlink`, `twitch.test`, `profile.settings`, `discord.test` ;
+- salle : `react`, `series.start`, `series.next`, `series.stop`, `room.countdown`, `room.clip`.
+
+**Serveur → client** : `info`, `queued`, `admitted`, `rejected` (capacité), `room` (état de salle adapté à la connexion), `view` (vue de jeu), `toast`, `kicked`, `obs.idle`, `voice`, `rtc`, `react` (réactions par lots).
+
+**HTTP** : `/api/seasons`, `/api/leaderboard?season=AAAA-MM` et `/auth/twitch/callback` (retour OAuth).
+
+## Progression, identités et bots
+
+- `server/progress.ts` : barème d’XP, niveaux (25·n·(n−1) XP pour atteindre le niveau n), catalogue d’apparence, succès. `sanitizeLook()` refuse côté serveur tout élément non débloqué.
+- L’apparence est ajoutée aux vues par `Room.decorate()`, uniquement pour les jeux listés dans `COSMETIC_GAMES`. Les jeux de `HIDDEN_IDENTITY` (Bal Masqué, Prop Hunt, Possession…) ne reçoivent aucune marque visuelle, même pour le streamer.
+- Badges : ils viennent du chat Twitch (balise `badges`), de l’API Helix si le streamer est connecté, et du statut de créateur (`CREATOR_TWITCH`, avec compte vérifié uniquement). Icônes affichées : 🛠️ 👑 ⚔️ 💎 💜.
+- Soutiens : les notifications IRC `USERNOTICE` (sub, resub, subgift, submysterygift, raid) et la balise `bits` des messages sont lues avec la connexion anonyme. Elles donnent de l’XP (`SUPPORT_XP`) au compte lié, ou au jeton « chat » `tw:login`, et appellent `Room.onSupport()`.
+- Bots (`server/bots.ts`) : chaque bot reçoit **sa propre vue de joueur**, et `think()` en déduit des actions. Le niveau règle le délai de réaction, le bruit sur les déplacements, la précision du tir (écart de visée en pixels), la vitesse de frappe et les fautes. Une stratégie de déplacement est prévue par jeu temps réel. Pour les jeux de connaissances, la probabilité de bonne réponse dépend du niveau : 35 %, 60 % ou 88 %. Les bots s’appellent `b:N`, sont exclus de `recordMatch` et n’ouvrent aucune connexion.
+
+## Twitch (application gratuite)
+
+`server/chat/twitch-api.ts` :
+- connexion OAuth « authorization code », avec un état à usage unique valable 10 minutes ;
+- jeton renouvelé automatiquement, et oublié si le streamer révoque l’accès ;
+- envoi par l’API Send Chat Message, avec une file d’attente d’un message par seconde ;
+- vérification des abonnés, VIP et modérateurs (`/subscriptions`, `/channels/vips`, `/moderation/moderators`), mise en cache 10 minutes.
+
+Permissions demandées au streamer : `user:write:chat`, `channel:read:subscriptions`, `channel:read:vips`, `moderation:read`. Aucune permission n’est demandée aux viewers. Les jetons sont stockés dans `profiles.twitchauth`, qui n’est accessible qu’avec la clé secrète Supabase (RLS).
+
+## Vidéos de démo
+
+`npm run demos` : `scripts/demos/frames.ts` simule chaque jeu avec des bots et enregistre les vues publiques. `scripts/demos/record.py` les rejoue dans Chrome (`scripts/demos/player.html`), filme l’écran et encode en MP4 H.264 avec ffmpeg. Résultat : `public/demos/*.mp4`, 3 Mo pour les 32 vidéos, servis comme fichiers statiques par le site, donc sans trafic sur Render.
+
+## Bande passante
+
+- Compression `permessage-deflate` (niveau 1, à partir de 400 octets), désactivable avec `WS_COMPRESSION=false`.
+- `server/bandwidth.ts` compte les octets **réellement écrits** sur chaque socket (HTTP et WebSocket, après compression). Le total est enregistré par mois dans la table `usage`, ce qui le conserve après un redémarrage.
 
 ## Rôles et permissions
 

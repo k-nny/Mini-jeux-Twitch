@@ -1,5 +1,5 @@
 // Rendu générique des vues de jeu envoyées par le serveur, avec mise à jour en place (pas de reconstruction à chaque image).
-import { h, esc } from './ui.js';
+import { h, esc, cbColor } from './ui.js';
 import { clock } from './net.js';
 
 const bgCache = new Map(); // décors fixes envoyés une seule fois par le serveur (partagé entre instances)
@@ -17,19 +17,21 @@ export function createGameView(container, opts) {
   const grid = h('div', { class: 'widgets' });
   root.append(head, banner, grid);
   container.append(root);
-  let inst = []; let sig = '';
+  let inst = []; let sig = ''; let lastTimer;
   const act = (a) => { if (!a) return; if (a.type === 'crowd') opts.crowd?.(a.cmd, a.args || []); else opts.send(a); };
 
   function update(view) {
     if (!view) { grid.innerHTML = ''; inst = []; sig = ''; title.textContent = ''; timer.classList.add('hidden'); banner.classList.add('hidden'); return; }
     title.textContent = view.title || '';
+    if (typeof view.timer === 'number' && view.timer !== lastTimer && view.timer <= 5 && view.timer > 0) opts.onTick?.(view.timer);
+    lastTimer = view.timer;
     if (typeof view.timer === 'number') { timer.classList.remove('hidden'); const m = Math.floor(view.timer / 60), s = view.timer % 60; timer.textContent = `${m}:${String(s).padStart(2, '0')}`; timer.classList.toggle('low', view.timer <= 10); } else timer.classList.add('hidden');
     if (view.banner) { banner.textContent = view.banner; banner.classList.remove('hidden'); } else banner.classList.add('hidden');
     const nsig = view.widgets.map((w) => w.t + (w.t === 'input' ? ':' + w.action : '')).join('|');
     if (nsig !== sig) { for (const i of inst) i.destroy?.(); grid.innerHTML = ''; inst = view.widgets.map((w) => makeWidget(w, act, opts)); for (const i of inst) grid.append(i.el); sig = nsig; }
     view.widgets.forEach((w, i) => inst[i].update(w));
   }
-  return { update, destroy() { for (const i of inst) i.destroy?.(); root.remove(); } };
+  return { update, canvas: () => inst.find((i) => i.canvas)?.canvas, destroy() { for (const i of inst) i.destroy?.(); root.remove(); } };
 }
 
 function cache() { let last = ''; return (w, fn) => { const k = JSON.stringify(w); if (k === last) return; last = k; fn(); }; }
@@ -71,7 +73,7 @@ function makeWidget(w, act, opts) {
       return { el, update: (w) => c(w, () => {
         const sp = new Map((w.special || []).map((s) => [s.pos, s])); const marks = new Map();
         for (const m of w.marks) { if (!marks.has(m.pos)) marks.set(m.pos, []); marks.get(m.pos).push(m); }
-        el.innerHTML = `<div class="track">${Array.from({ length: w.cells }, (_, i) => { const s = sp.get(i); const ms = marks.get(i) || []; return `<div class="c" style="${s ? `background:${s.c}33;border-color:${s.c}` : ''}" title="${s ? esc(s.label) : ''}">${s ? esc(s.label) : i}<div class="m">${ms.slice(0, 4).map((m) => `<span style="background:${m.me ? '#fff;color:#000' : m.c || 'var(--gc)'}">${esc(m.label)}</span>`).join('')}${ms.length > 4 ? `<span>+${ms.length - 4}</span>` : ''}</div></div>`; }).join('')}</div>`;
+        el.innerHTML = `<div class="track">${Array.from({ length: w.cells }, (_, i) => { const s = sp.get(i); const ms = marks.get(i) || []; return `<div class="c" style="${s ? `background:${s.c}33;border-color:${s.c}` : ''}" title="${s ? esc(s.label) : ''}">${s ? esc(s.label) : i}<div class="m">${ms.slice(0, 4).map((m) => `<span style="background:${m.me ? '#fff;color:#000' : cbColor(m.c) || 'var(--gc)'}">${esc(m.label)}</span>`).join('')}${ms.length > 4 ? `<span>+${ms.length - 4}</span>` : ''}</div></div>`; }).join('')}</div>`;
       }) };
     }
     case 'grid': return gridWidget(w, act);
@@ -97,7 +99,7 @@ function gridWidget(w0, act) {
     const nd = `${w.w}x${w.h}x${w.size}`;
     if (nd !== dims) { dims = nd; g.innerHTML = ''; g.style.gridTemplateColumns = `repeat(${w.w}, 1fr)`; g.style.width = `min(100%, ${w.w * (w.size || 24)}px)`; cells = Array.from({ length: w.w * w.h }, (_, i) => { const d = h('div', { 'data-i': i }); g.append(d); return d; }); }
     g.classList.toggle('click', !!w.click);
-    for (let i = 0; i < cells.length; i++) { const c = w.cells[i]; if (cells[i]._c !== c) { cells[i].style.background = c; cells[i]._c = c; } const t = w.text?.[i] ?? ''; if (cells[i]._t !== t) { cells[i].textContent = t; cells[i]._t = t; } }
+    for (let i = 0; i < cells.length; i++) { const c = w.cells[i]; if (cells[i]._c !== c) { cells[i].style.background = cbColor(c); cells[i]._c = c; } const t = w.text?.[i] ?? ''; if (cells[i]._t !== t) { cells[i].textContent = t; cells[i]._t = t; } }
   } };
 }
 
@@ -144,14 +146,14 @@ function arenaWidget(w0, act, opts) {
     cv.style.width = cw + 'px'; cv.style.height = cssH + 'px'; cv.style.margin = '0 auto';
     if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(cssH * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(cssH * dpr); }
     const s = cv.width / viewW;
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = w.bg || '#0f1220'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = cbColor(w.bg) || '#0f1220'; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.setTransform(s, 0, 0, s, -vp.x * s, -vp.y * s);
     // quadrillage léger
     ctx.strokeStyle = 'rgba(255,255,255,0.035)'; ctx.lineWidth = 1 / s * 1;
     for (let x = 0; x <= w.w; x += 100) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, w.h); ctx.stroke(); }
     for (let y = 0; y <= w.h; y += 100) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w.w, y); ctx.stroke(); }
     for (const z of w.zones || []) {
-      ctx.fillStyle = z.c;
+      ctx.fillStyle = cbColor(z.c);
       if (z.circle) { ctx.beginPath(); ctx.arc(z.x, z.y, z.w, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 3; ctx.stroke(); }
       else { ctx.fillRect(z.x, z.y, z.w, z.h); }
       if (z.label) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = `600 ${14}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(z.label, z.circle ? z.x : z.x + z.w / 2, z.circle ? z.y - z.w + 18 : z.y + 18); }
@@ -160,7 +162,7 @@ function arenaWidget(w0, act, opts) {
     if (w.bgKey && w.bgEnts) bgCache.set(w.bgKey, w.bgEnts);
     const allEnts = w.bgKey ? [...(bgCache.get(w.bgKey) || []), ...w.ents] : w.ents;
     for (const e of allEnts) {
-      ctx.globalAlpha = e.alpha ?? 1; ctx.fillStyle = e.c; ctx.beginPath();
+      ctx.globalAlpha = e.alpha ?? 1; ctx.fillStyle = cbColor(e.c); ctx.beginPath();
       const r = e.r;
       if (e.shape === 'square') ctx.rect(e.x - r, e.y - r, r * 2, r * 2);
       else if (e.shape === 'diamond') { ctx.moveTo(e.x, e.y - r); ctx.lineTo(e.x + r, e.y); ctx.lineTo(e.x, e.y + r); ctx.lineTo(e.x - r, e.y); ctx.closePath(); }
@@ -168,13 +170,13 @@ function arenaWidget(w0, act, opts) {
       else if (e.shape === 'star') { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5; const rr = i % 2 ? r * 0.45 : r; ctx.lineTo(e.x + Math.cos(a) * rr, e.y + Math.sin(a) * rr); } ctx.closePath(); }
       else ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
       ctx.fill();
-      if (e.ring || e.me) { ctx.strokeStyle = e.ring || '#fff'; ctx.lineWidth = e.me ? 3 : 2.5; ctx.stroke(); }
+      if (e.ring || e.me) { ctx.strokeStyle = cbColor(e.ring) || '#fff'; ctx.lineWidth = e.me ? 3 : 2.5; ctx.stroke(); }
       ctx.globalAlpha = 1;
       if (e.label) { ctx.font = `600 ${e.me ? 14 : 12}px system-ui`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(e.label, e.x, e.y - r - 6); ctx.fillStyle = e.me ? '#fff' : 'rgba(255,255,255,.85)'; ctx.fillText(e.label, e.x, e.y - r - 6); }
     }
     if (w.fog) { ctx.fillStyle = 'rgba(3,4,8,.82)'; ctx.beginPath(); ctx.rect(vp.x - 10, vp.y - 10, vp.w + 20, vp.h + 20); ctx.arc(w.fog.x, w.fog.y, w.fog.r, 0, Math.PI * 2, true); ctx.fill('evenodd'); }
   }
-  return { el, destroy() { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur); ro.disconnect(); }, update(w) {
+  return { el, canvas: cv, destroy() { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur); ro.disconnect(); }, update(w) {
     const wasMove = cur.move; cur = w; if (wasMove && !w.move) { pressed.clear(); joyVec = { dx: 0, dy: 0 }; lastSent = { dx: 0, dy: 0 }; }
     joy.style.display = w.move && isTouch() ? 'block' : 'none';
     const ks = JSON.stringify(w.keys || []);

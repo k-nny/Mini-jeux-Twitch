@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { Store } from '../server/db.ts';
 import { SupabaseSync } from '../server/supabase.ts';
 
-function fakeSupabase(initial: Record<string, any[]> = {}, opts: { failWrites?: number; down?: boolean } = {}) {
-  const tables: Record<string, any[]> = { profiles: [], viewers: [], matches: [], results: [], ...structuredClone(initial) };
+function fakeSupabase(initial: Record<string, any[]> = {}, opts: { failWrites?: number; down?: boolean; noUsage?: boolean } = {}) {
+  const tables: Record<string, any[]> = { profiles: [], viewers: [], matches: [], results: [], usage: [], ...structuredClone(initial) };
+  if (opts.noUsage) delete tables.usage;
   const calls: { method: string; url: string; headers: any; body?: any }[] = [];
   let failWrites = opts.failWrites ?? 0;
   const res = (status: number, body: any) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
@@ -13,6 +14,7 @@ function fakeSupabase(initial: Record<string, any[]> = {}, opts: { failWrites?: 
     const u = new URL(url); const t = u.pathname.split('/').pop()!; const method = init.method ?? 'GET';
     calls.push({ method, url, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined });
     if (opts.down) throw new Error('fetch failed');
+    if (!tables[t]) return res(404, { code: 'PGRST205', message: `Could not find the table 'public.${t}'` });
     if (method === 'GET') { const off = Number(u.searchParams.get('offset')); const lim = Number(u.searchParams.get('limit')); return res(200, tables[t].slice(off, off + lim)); }
     if (failWrites > 0) { failWrites--; return res(503, { message: 'indisponible' }); }
     const keys = u.searchParams.get('on_conflict')!.split(',');
@@ -35,7 +37,7 @@ test('hydratation : les données Supabase sont rechargées au démarrage (profil
   const store = new Store(':memory:');
   const sync = new SupabaseSync('https://x.supabase.co/', 'sb_secret_test', sb.fetcher);
   const counts = await sync.hydrate(store);
-  assert.deepEqual(counts, { profiles: 1, viewers: 1, matches: 1, results: 1 });
+  assert.deepEqual(counts, { profiles: 1, viewers: 1, matches: 1, results: 1, usage: 0 });
   assert.equal(sync.state, 'supabase');
   assert.equal(store.bySecret('sec1')?.slug, 'kenny');
   assert.equal(store.bySecret('sec1')?.obsKey, 'obs1');
@@ -43,7 +45,7 @@ test('hydratation : les données Supabase sont rechargées au démarrage (profil
   assert.equal(store.leaderboard({ game: 'quiz' })[0].name, 'Bob');
   assert.equal(sb.calls[0].headers.apikey, 'sb_secret_test');
   // l'identifiant des parties continue après le dernier existant
-  const id = store.recordMatch({ room: 'R', game: 'sumo', host: 'kenny', communities: ['kenny'], label: 'x', players: [] });
+  const { id } = store.recordMatch({ room: 'R', game: 'sumo', host: 'kenny', communities: ['kenny'], label: 'x', players: [] });
   assert.equal(id, 8);
   await sync.close();
 });
@@ -102,4 +104,17 @@ test('Supabase injoignable (ou projet en pause) : mode dégradé, aucune écritu
   store.createProfile('Local');
   assert.equal(sync.pending(), 0); // pas de synchronisation : on n'écrase jamais la vraie base avec une base vide
   assert.equal(sb.calls.filter((c) => c.method === 'POST').length, 0);
+});
+
+test('base créée avec l’ancienne version (migration non appliquée) : le serveur démarre et le signale', async () => {
+  const sb = fakeSupabase({}, { noUsage: true });
+  const store = new Store(':memory:');
+  const sync = new SupabaseSync('https://x.supabase.co', 'k', sb.fetcher);
+  const counts = await sync.hydrate(store);
+  assert.ok(counts); assert.equal(sync.state, 'supabase');
+  assert.match(sync.migrationHint, /002_progression_twitch/);
+  store.addBytes('2026-11', 10); store.createProfile('Zoé');
+  await sync.flush(true);
+  assert.equal(sync.pending(), 0); assert.equal(sb.tables.profiles.length, 1);
+  await sync.close();
 });

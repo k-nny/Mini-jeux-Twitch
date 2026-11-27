@@ -9,13 +9,16 @@ import { TABLES, type Store, type TableName } from './db.ts';
 type Fetcher = (url: string, init?: any) => Promise<{ ok: boolean; status: number; json(): Promise<any>; text(): Promise<string> }>;
 export type PersistenceState = 'supabase' | 'degraded';
 
-const ORDER: TableName[] = ['profiles', 'viewers', 'matches', 'results'];
+const ORDER: TableName[] = ['profiles', 'viewers', 'matches', 'results', 'usage'];
+const OPTIONAL = new Set<TableName>(['usage']); // table ajoutée plus tard : absente = migration non appliquée
 const lower = (row: Record<string, any>) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k.toLowerCase(), v]));
 
 export class SupabaseSync {
   url: string; key: string; fetcher: Fetcher;
   state: PersistenceState = 'degraded';
   lastError = '';
+  missing = new Set<TableName>();
+  migrationHint = '';
   queue = new Map<TableName, Map<string, Record<string, any>>>(ORDER.map((t) => [t, new Map()]));
   private timer?: ReturnType<typeof setInterval>;
   private flushing?: Promise<void>;
@@ -40,7 +43,11 @@ export class SupabaseSync {
           for (let off = 0; ; off += 1000) {
             const pk = TABLES[t].map((c) => c.toLowerCase()).join(',');
             const r = await this.fetcher(`${this.url}/rest/v1/${t}?select=*&order=${pk}&limit=1000&offset=${off}`, { headers: this.headers() });
-            if (!r.ok) throw new Error(`${t} : HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+            if (!r.ok) {
+              const body = (await r.text()).slice(0, 200);
+              if (OPTIONAL.has(t) && (r.status === 404 || /PGRST205|does not exist|Could not find/i.test(body))) { this.missing.add(t); break; }
+              throw new Error(`${t} : HTTP ${r.status} ${body}`);
+            }
             const page = await r.json();
             rows.push(...page);
             if (page.length < 1000) break;
@@ -49,6 +56,7 @@ export class SupabaseSync {
           counts[t] = rows.length;
         }
         this.state = 'supabase'; this.lastError = '';
+        if (this.missing.size) { this.migrationHint = 'Table « usage » absente dans Supabase : exécute supabase/migrations/002_progression_twitch.sql.'; console.error('[supabase] ' + this.migrationHint); }
         store.sink = (t, row) => this.push(t, row);
         this.timer = setInterval(() => void this.flush(), 1500);
         this.timer.unref?.();
@@ -79,11 +87,16 @@ export class SupabaseSync {
       for (const t of ORDER) {
         const m = this.queue.get(t)!;
         if (!m.size) continue;
+        if (this.missing.has(t)) { m.clear(); continue; }
         const batch = [...m.entries()].slice(0, 500);
         const conflict = TABLES[t].map((c) => c.toLowerCase()).join(',');
         try {
           const r = await this.fetcher(`${this.url}/rest/v1/${t}?on_conflict=${conflict}`, { method: 'POST', headers: this.headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(batch.map(([, row]) => lower(row))) });
-          if (!r.ok) throw new Error(`${t} : HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+          if (!r.ok) {
+            const body = (await r.text()).slice(0, 200);
+            if (/PGRST204|column/i.test(body)) this.migrationHint = 'Colonnes manquantes dans Supabase : exécute supabase/migrations/002_progression_twitch.sql.';
+            throw new Error(`${t} : HTTP ${r.status} ${body}`);
+          }
           // ne retirer que si la ligne n'a pas été remodifiée entre-temps
           for (const [k, row] of batch) if (m.get(k) === row) m.delete(k);
           this.failures = 0; this.nextTry = 0;

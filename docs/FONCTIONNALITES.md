@@ -65,6 +65,52 @@
 
 **Responsive** : vérifié sur petit téléphone (360 px), téléphone (390 px), tablette en portrait (820 px) et en paysage (1180 px), PC (1440 px) et grand écran (1920 px). Les pages, la salle, la gestion et la partie temps réel (joystick tactile) passent sans aucun débordement horizontal.
 
+**Progression (viewers)**
+- XP à chaque partie : 10 pour jouer, 25 de plus en cas de victoire, plus le score (200 au maximum). 5 XP pour la foule qui participe, sur le site ou depuis le chat Twitch.
+- 30 niveaux, avec des éléments débloqués : 12 couleurs, 5 formes, 13 accessoires, 5 auras, 9 titres.
+- Page « Mon perso » avec aperçu. Le choix est vérifié côté serveur : on ne peut porter que ce qu’on a débloqué.
+- L’apparence s’affiche dans les jeux sans rôle caché (Arène, Sumo, Ascension, Billes, Oie ; accessoire seul dans Tempête et Contagion), jamais dans les jeux où elle trahirait un joueur.
+- 12 succès. Saisons mensuelles : classement de la saison, archive des podiums.
+
+**Twitch (lecture anonyme, sans compte développeur)**
+- Badges lus dans le chat : 👑 streamer, ⚔️ modérateur, 💎 VIP, 💜 abonné.
+- Abonnement, réabonnement, abonnements offerts et bits : XP pour la personne (150 / 75 par abonnement offert / 50 par tranche de 100 bits), bandeau de remerciement sur le stream, et événement en jeu (à partir de 100 bits).
+- Raid : bandeau de bienvenue.
+- Abonnés et VIP prioritaires pour jouer (réglable).
+- Réactions : un message composé d’une seule émote Twitch (ou d’un émoji) s’envole sur l’écran OBS.
+- XP gagnée depuis le chat, gardée au nom du pseudo Twitch et fusionnée si la personne lie son compte.
+
+**Twitch avec l’application gratuite (`TWITCH_CLIENT_ID`)**
+- Le streamer connecte son compte : annonces dans son chat (début de partie avec le lien, gagnants à chaque fin de partie, podium des soirées, accueil des raids), et réponse à `!joue` avec le lien.
+- Statut abonné, VIP et modérateur vérifié par l’API.
+- Les viewers lient leur compte Twitch pour afficher leurs badges sur le site et gagner l’XP de leurs abonnements et bits.
+- Badge « 🛠️ Créateur de Brouhaha » pour le compte `CREATOR_TWITCH`. Il n’est accordé qu’à un compte vérifié (connexion Twitch ou chat Twitch) : un simple nom tapé dans un profil ne suffit pas.
+
+**Animation**
+- Mode soirée : 2 à 10 jeux, barème cumulé, jeu suivant automatique, podium et succès.
+- Compte à rebours « prochaine partie ».
+- Réactions émojis.
+- Widgets OBS séparés : QR code et code pour rejoindre, classement en direct.
+- Sons générés dans le navigateur, avec réglage du volume et musique d’ambiance facultative.
+- Clip WebM des 15 dernières secondes (jeux avec arène).
+- Webhook Discord.
+
+**Contenu personnalisé** : questions du Quiz, mots de l’Oracle et lois du Royaume écrits par le streamer.
+
+**Bots** : 0 à 20 joueurs automatiques sur les places libres, en 3 niveaux.
+- Plus le niveau est élevé, plus ils sont rapides et précis au tir et plus ils répondent juste (Quiz, Dernier Mot, Oracle).
+- Ils écrivent avec un temps de frappe, et avec des fautes au niveau facile.
+- Ils ont une stratégie adaptée en Arène, Sumo, Contagion, Ascension et Tempête.
+- Toujours signalés par 🤖, sans XP ni classement, sans consommer de connexion.
+
+**Vidéos de démo** : une vidéo par jeu (32), filmée à partir d’une partie simulée, et bouton « Voir la démo ».
+
+**Accessibilité** : mode daltonien (rouge et vert remplacés par orange et bleu dans les jeux), texte à 115 % ou 130 %, animations réduites.
+
+**Bande passante** : messages compressés (2,5 à 7 fois moins de trafic) et compteur mensuel des octets réellement envoyés. Mode économie à 80 % du budget, jeux temps réel suspendus à 95 %.
+
+**Publicité (code prêt, désactivé)** : bannière ou pub de fin de partie au choix du streamer. Elle n’apparaît jamais sur l’écran OBS, l’écran privé ou la gestion.
+
 ## ⚠️ Adaptées (écart assumé par rapport à l’étude)
 
 - **Marché Noir** : la plateforme ne se connecte pas aux autres jeux vidéo, donc les résultats des paris sont déclarés par le streamer.
@@ -78,9 +124,12 @@
 | --- | --- | --- |
 | Vocal WebRTC | **Désactivé par défaut**, expérimental (`VOICE_ENABLED=true`) | Il n’existe pas de serveur TURN gratuit et fiable. Sans TURN, environ 10 à 20 % des connexions (réseaux d’entreprise, 4G) n’aboutissent pas. Non testé avec de vrais micros. Maillage limité à 6 pairs. |
 | Chat YouTube | Désactivé sans `YOUTUBE_API_KEY` | La clé est gratuite, mais il faut créer un projet Google Cloud ; le quota gratuit est limité (≈ 10 000 unités par jour). |
-| Écrire dans le chat Twitch (annonces du bot) | Non implémenté | Nécessite OAuth et une application Twitch ; hors du périmètre « sans compte ». |
-| Connexion « Se connecter avec Twitch ou YouTube » | Non implémentée | Elle exige une URL de redirection fixe et un enregistrement d’application. Elle est remplacée par la clé de profil et le jeton viewer. |
-| Récompenses en points de chaîne Twitch, Bits, Super Chats | Non implémentés | API d’affiliation et OAuth nécessaires ; risque d’argent réel. |
+| Écrire dans le chat Twitch | **Implémenté, désactivé par défaut** | Nécessite une application Twitch gratuite (voir DEPLOIEMENT.md). Les messages partent du compte du streamer, pas d’un compte bot séparé avec badge « Chat Bot ». |
+| Se connecter au site avec Twitch | Non (volontaire) | Twitch sert à vérifier l’identité et les badges, et à écrire dans le chat. La connexion au site reste la clé de profil. |
+| Points de chaîne Twitch, Super Chats YouTube | Non implémentés | Les points de chaîne demandent EventSub et une permission supplémentaire ; les Super Chats demandent la clé YouTube. Les bits et abonnements, eux, sont gérés. |
+| Interface en anglais | Non faite | Les 32 jeux produisent leurs textes côté serveur (plusieurs milliers de phrases). Traduire seulement l’interface donnerait un site à moitié en français. C’est un chantier à part. |
+| Publicité affichée | Désactivée volontairement | Le code est prêt ; à activer quand la communauté sera active. Il faudra alors un hébergement du site qui autorise l’usage commercial (Cloudflare Pages ou Vercel Pro). |
+| Bots dans L’Oracle et L’Expédition | Partiel | Les bots jouent leurs rôles, mais ces deux jeux attendent des décisions du streamer (indices, itinéraire) : sans streamer actif, la partie avance lentement. |
 | Tout héberger sur Vercel | Impossible pour le serveur de jeu | Les connexions WebSocket des fonctions Vercel se ferment au bout de la durée maximale (≈ 5 min) et la mémoire n’est pas partagée entre instances. Le serveur de jeu va donc sur Render. |
 | Temps réel par Supabase Realtime | Non utilisé | Le quota gratuit (100 messages/s, 2 millions par mois) est trop faible pour les jeux temps réel. Supabase sert uniquement de base de données. |
 | Serveur toujours allumé | Non garanti en gratuit | Render met le serveur en veille après 15 min sans trafic (réveil ≈ 1 min) ; Supabase met le projet en pause après 7 jours sans activité. |

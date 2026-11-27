@@ -54,3 +54,26 @@ La plateforme accepte **50 connexions simultanées au total**, écrans OBS compr
 ## 8. Vocal
 
 Le vocal est désactivé par défaut et reste expérimental. Aucun jeu ne nécessite de micro : tout se joue avec les boutons et le chat.
+
+## 9. Soirées, bots, compte à rebours, clips
+
+- **Mode soirée** (onglet Partie) : choisis 2 à 10 jeux. Le score se cumule (10 points pour le vainqueur, au moins 2 points de participation) et le jeu suivant démarre tout seul au bout de 20 s (réglable). Un podium final s’affiche sur le stream.
+- **Bots** : jusqu’à 20 bots pour compléter les places libres, en 3 niveaux (facile, moyen, difficile). Ils sont signalés par 🤖 et ne comptent ni dans l’XP ni dans les classements.
+- **Compte à rebours** : boutons « 2 / 5 / 10 min ». Il est affiché aux viewers et sur le widget OBS « rejoindre ».
+- **Clip** : le bouton « 🎬 Clip des 15 dernières secondes » télécharge une vidéo de l’écran public (jeux avec arène).
+
+## 10. Twitch, Discord, contenu
+
+- **Tableau de bord → Connexion Twitch** : annonces dans ton chat (début de partie avec le lien, gagnants, podium) et vérification des abonnés et des VIP. L’hébergeur doit avoir créé l’application Twitch gratuite.
+- **Sans connexion**, Brouhaha lit déjà les abonnements, les bits et les raids : bandeau de remerciement, XP pour la personne, et un événement offert dans la partie en cours.
+- **Badges** à côté des pseudos : 👑 toi, ⚔️ modérateurs, 💎 VIP, 💜 abonnés. Les abonnés et les VIP sont prioritaires pour jouer (réglable dans l’onglet Partie).
+- **Discord** : colle l’URL d’un webhook de ton serveur pour y recevoir les mêmes annonces.
+- **Mon contenu** : tes questions de Quiz, tes mots de l’Oracle et tes lois du Royaume.
+
+## 11. Widgets OBS
+
+Dans **Tableau de bord** :
+- **Classement** en direct (500 × 700) ;
+- **Rejoindre** : QR code, code de la salle et compte à rebours (500 × 600).
+
+Le fond est transparent. Ajoute `&son=1` à un lien pour que l’écran joue les sons (dans OBS, coche « Contrôler l’audio via OBS »).

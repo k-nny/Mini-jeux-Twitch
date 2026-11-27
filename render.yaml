@@ -13,9 +13,25 @@ services:
         value: "22"
       - key: MAX_CONNECTIONS
         value: "50"
+      # Render gratuit : 5 Go de trafic sortant par mois ; au-delà, sans carte bancaire, le service est suspendu.
+      # On garde une marge : mode économie à 80 %, jeux temps réel suspendus à 95 % de ce budget.
+      - key: BANDWIDTH_BUDGET_GB
+        value: "4.5"
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SECRET_KEY
         sync: false
+      # Adresse du site (Vercel ou Cloudflare Pages), ex. https://brouhaha.vercel.app
       - key: ALLOWED_ORIGINS
+        sync: false
+      # Adresse de CE serveur, ex. https://brouhaha-xxxx.onrender.com (nécessaire pour la connexion Twitch)
+      - key: PUBLIC_URL
+        sync: false
+      # Facultatif : application Twitch gratuite (dev.twitch.tv) pour écrire dans le chat et lier les comptes
+      - key: TWITCH_CLIENT_ID
+        sync: false
+      - key: TWITCH_CLIENT_SECRET
+        sync: false
+      # Facultatif : ton pseudo Twitch, pour le badge « Créateur de Brouhaha »
+      - key: CREATOR_TWITCH
         sync: false

@@ -7,10 +7,10 @@ import type { Conn } from '../server/room.ts';
 
 export const byId = (id: string) => GAMES.find((g) => g.meta.id === id)!;
 
-export function sim(game: Game | string, opts: { n?: number; streamers?: number; settings?: Record<string, any>; communities?: string[]; seed?: number } = {}) {
+export function sim(game: Game | string, opts: { n?: number; streamers?: number; settings?: Record<string, any>; communities?: string[]; seed?: number; names?: string[] } = {}) {
   const g = typeof game === 'string' ? byId(game) : game;
   const n = opts.n ?? 6, ns = opts.streamers ?? 1;
-  const participants = Array.from({ length: n }, (_, i) => ({ id: i < ns ? `p:s${i}` : `v:${i}`, name: i < ns ? `Streamer${i}` : `Viewer${i}`, isStreamer: i < ns, community: opts.communities?.[i] ?? 'chaine' }));
+  const participants = Array.from({ length: n }, (_, i) => ({ id: i < ns ? `p:s${i}` : `v:${i}`, name: opts.names?.[i] ?? (i < ns ? `Streamer${i}` : `Viewer${i}`), isStreamer: i < ns, community: opts.communities?.[i] ?? 'chaine' }));
   let result: Result | null = null; const toasts: { to: string | null; msg: string }[] = [];
   const settings = { cohostSide: 'with', ...Object.fromEntries(g.meta.settings.map((s) => [s.key, s.default])), ...(opts.settings ?? {}) };
   const ctx: Ctx = { now: 0, rng: seededRng(opts.seed ?? 1234), settings, participants, log: () => {}, toast: (to, msg) => toasts.push({ to, msg }), end: (r) => { if (!result) result = r; }, crowdSize: () => 0 };

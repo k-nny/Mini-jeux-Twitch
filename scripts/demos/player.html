@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="/public/css/app.css">
+  <style>
+    body { margin: 0; background: #0b0d14; overflow: hidden; }
+    .demo-head { display: flex; align-items: center; gap: 12px; padding: 14px 22px 4px; font: 800 26px system-ui; color: #fff; }
+    .demo-head .gi { font-size: 34px; }
+    .demo-head .tag { margin-left: auto; font-size: 14px; }
+    .demo-host { padding: 4px 22px 18px; }
+    .demo-logo { position: fixed; right: 18px; bottom: 12px; display: flex; gap: 8px; align-items: center; font: 800 18px system-ui; color: #fff; opacity: .85; }
+  </style>
+</head>
+<body class="obs">
+  <div class="demo-head"><span class="gi" id="gi"></span><span id="gn"></span><span class="tag" id="gt"></span></div>
+  <div class="demo-host" id="host"></div>
+  <div class="demo-logo"><img src="/public/favicon.svg" width="26" height="26" alt="">Brouhaha</div>
+  <script type="module">
+    import { createGameView } from '/public/js/render.js';
+    window.play = async (data) => {
+      const { meta, frames } = data;
+      document.getElementById('gi').textContent = meta.icon; document.getElementById('gn').textContent = meta.name;
+      document.getElementById('gt').textContent = meta.speed > 1 ? `démo · accélérée ×${meta.speed}` : 'démo · temps réel';
+      document.documentElement.style.setProperty('--gc', meta.color);
+      const gv = createGameView(document.getElementById('host'), { send() {}, crowd() {}, obs: true });
+      const dt = 1000 / meta.fps;
+      for (const f of frames) { gv.update(f); await new Promise((r) => setTimeout(r, dt)); }
+      await new Promise((r) => setTimeout(r, 600));
+      return true;
+    };
+    window.ready = true;
+  </script>
+</body>
+</html>

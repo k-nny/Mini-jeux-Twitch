@@ -27,7 +27,9 @@ const game: Game<S> & { privateChat: boolean } = {
   meta, privateChat: true,
   setup(ctx) {
     const oracle = streamers(ctx).map((p) => p.id); if (!oracle.length) oracle.push(ctx.participants[0].id);
-    return { words: shuffle(ctx.rng, WORDS), wi: 0, nWords: ctx.settings.words, clueRound: 1, phase: 'indice', phaseEnd: 30_000, clues: [], oracle, found: new Map(), guesses: new Map(), scores: Object.fromEntries(ctx.participants.map((p) => [p.id, 0])), crowdFound: new Map(), recent: [] };
+    const custom = (ctx.content ?? []).map((w) => w.trim().toLowerCase()).filter((w) => w.length >= 2 && w.length <= 30);
+    // mots perso du streamer en premier, complétés par la liste de base si besoin
+    return { words: custom.length ? [...shuffle(ctx.rng, custom), ...shuffle(ctx.rng, WORDS.filter((w) => !custom.includes(w)))] : shuffle(ctx.rng, WORDS), wi: 0, nWords: ctx.settings.words, clueRound: 1, phase: 'indice', phaseEnd: 30_000, clues: [], oracle, found: new Map(), guesses: new Map(), scores: Object.fromEntries(ctx.participants.map((p) => [p.id, 0])), crowdFound: new Map(), recent: [] };
   },
   action(s, ctx, id, a) {
     if (s.oracle.includes(id) && a.type === 'clue' && s.phase === 'indice') {

@@ -2,12 +2,28 @@ import { h, esc, toast, errToast, modal, copyField, setTitle, fmtDate } from './
 import { connect, on, request, session, setSecret, whenReady, leave, apiUrl } from './net.js';
 import { roomPage, obsPage } from './room.js';
 import { showTutorial, streamerGuide } from './tutorial.js';
+import { personnagePage } from './progress.js';
+import { streamerSections, widgetLinks } from './streamer.js';
+import { applyAudioPrefs } from './sfx.js';
 
 export let GAMES = [];
 export const gameById = (id) => GAMES.find((g) => g.id === id);
 const app = document.getElementById('app');
-export const prefs = JSON.parse(localStorage.getItem('sa.prefs') || '{"tutorials":true,"reduceMotion":false}');
-export function savePrefs() { localStorage.setItem('sa.prefs', JSON.stringify(prefs)); document.documentElement.classList.toggle('reduce-motion', !!prefs.reduceMotion); }
+export const prefs = { tutorials: true, reduceMotion: false, colorblind: false, textSize: 100, sound: true, music: false, volume: 0.6, ...JSON.parse(localStorage.getItem('sa.prefs') || '{}') };
+export function savePrefs() {
+  localStorage.setItem('sa.prefs', JSON.stringify(prefs));
+  const d = document.documentElement;
+  d.classList.toggle('reduce-motion', !!prefs.reduceMotion); d.classList.toggle('cb', !!prefs.colorblind);
+  d.style.fontSize = `${prefs.textSize || 100}%`;
+}
+// Vidéos de démonstration (générées par scripts/demos.py, servies comme fichiers statiques)
+let DEMOS = null;
+async function demos() { if (DEMOS) return DEMOS; try { DEMOS = await fetch('/demos/index.json').then((r) => (r.ok ? r.json() : {})); } catch { DEMOS = {}; } return DEMOS; }
+export async function showDemo(g) {
+  const d = (await demos())[g.id]; if (!d) return toast('Pas encore de vidéo pour ce jeu.', true);
+  const v = h('video', { src: `/demos/${d.file}`, controls: true, autoplay: true, muted: true, playsinline: true, poster: d.poster ? `/demos/${d.poster}` : undefined, style: 'width:100%;border-radius:10px;background:#000' });
+  modal(h('div', { class: 'grid' }, h('h2', { style: 'margin:0' }, `▶ ${g.icon} ${g.name} — démo`), v, h('p', { class: 'small muted' }, `Partie simulée avec des joueurs automatiques (${Math.round(d.seconds)} s, accélérée), vue telle qu’elle apparaît sur l’écran public du stream.`)));
+}
 
 // ---------- Routeur ----------
 let cleanup = null;
@@ -35,8 +51,9 @@ async function route() {
     if (p === '/docs') return docsPage();
     if ((m = p.match(/^\/docs\/(streamer|viewer|technique)$/))) return guidePage(m[1]);
     if (p === '/parametres') return settingsPage();
+    if (p === '/personnage') return personnagePage(app);
     if ((m = p.match(/^\/invitation\/([A-Za-z0-9_-]+)$/))) return invitePage(m[1]);
-    if ((m = p.match(/^\/obs\/([a-z0-9-]+)$/))) { cleanup = await obsPage(app, m[1], q.get('k') || ''); return; }
+    if ((m = p.match(/^\/obs\/([a-z0-9-]+)(?:\/(classement|rejoindre))?$/))) { cleanup = await obsPage(app, m[1], q.get('k') || '', m[2] || '', q.get('son') === '1'); return; }
     if ((m = p.match(/^\/salle\/([A-Z0-9]{6})(?:\/(gestion|streamer))?$/i))) { app.className = 'wide'; cleanup = await roomPage(app, m[1].toUpperCase(), m[2] === 'gestion' ? 'manage' : m[2] || 'viewer', q); return; }
     notFound();
   } catch (e) { console.error(e); app.innerHTML = ''; app.append(h('div', { class: 'notice bad' }, 'Erreur : ' + e.message)); }
@@ -48,7 +65,7 @@ export function gameCard(g) {
   return h('a', { class: 'gcard', href: `/jeux/${g.id}`, 'data-link': true, style: `--gc:${g.color}` },
     h('div', { class: 'row spread' }, h('div', { class: 'gi' }, g.icon), g.realtime ? h('span', { class: 'tag' }, '⚡ temps réel') : h('span', { class: 'tag' }, '⏱ par phases')),
     h('h3', {}, g.name), h('p', {}, g.tagline),
-    h('div', { class: 'meta' }, h('span', { class: 'tag' }, g.genre.split(',')[0]), h('span', { class: 'tag' }, `${g.minPlayers}–${g.maxPlayers} joueurs`), h('span', { class: 'tag' }, g.duration)));
+    h('div', { class: 'meta' }, h('span', { class: 'tag' }, g.genre.split(',')[0]), h('span', { class: 'tag' }, `${g.minPlayers}–${g.maxPlayers} joueurs`), h('span', { class: 'tag' }, g.duration), h('button', { class: 'tag demo', title: 'Voir la vidéo de démonstration', onclick: (e) => { e.preventDefault(); e.stopPropagation(); showDemo(g); } }, '🎬 démo')));
 }
 
 async function ensureProfile(container, onReady) {
@@ -129,7 +146,7 @@ function gamePage(id) {
   setTitle(g.name);
   app.append(
     h('div', { class: 'game-hero', style: `--gc:${g.color}` }, h('div', { class: 'gi' }, g.icon), h('div', { style: 'flex:1' }, h('h1', { style: 'margin:0' }, g.name), h('p', { class: 'muted', style: 'margin:4px 0 8px' }, g.tagline), h('div', { class: 'row' }, h('span', { class: 'tag' }, g.genre), h('span', { class: 'tag' }, `${g.minPlayers}–${g.maxPlayers} joueurs`), h('span', { class: 'tag' }, `⏱ ${g.duration}`), h('span', { class: 'tag' }, `🎙 ${g.streamerRole}`))),
-      h('div', { class: 'grid' }, h('a', { class: 'btn primary big', href: `/creer?jeu=${g.id}`, 'data-link': true }, 'Créer une salle'), h('button', { class: 'btn', onclick: () => showTutorial(g, { force: true }) }, '▶ Tutoriel viewer'))),
+      h('div', { class: 'grid' }, h('a', { class: 'btn primary big', href: `/creer?jeu=${g.id}`, 'data-link': true }, 'Créer une salle'), h('button', { class: 'btn', onclick: () => showTutorial(g, { force: true }) }, '▶ Tutoriel viewer'), h('button', { class: 'btn ghost demo-btn', onclick: () => showDemo(g) }, '🎬 Voir la démo'))),
     h('h2', {}, 'Comment jouer ?'), gameDocs(g));
 }
 
@@ -169,6 +186,7 @@ function dashboard() {
       h('div', { class: 'grid cols-2' },
         h('div', { class: 'card grid' }, h('h3', {}, `👤 ${p.name}`), h('p', { class: 'muted small' }, `Identifiant de communauté : ${p.slug}${p.twitch ? ` · Twitch : ${p.twitch}` : ' · Twitch non renseigné'}`), h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/creer', 'data-link': true }, '🎬 Nouvelle salle'), h('a', { class: 'btn', href: '/parametres', 'data-link': true }, 'Modifier le profil'))),
         h('div', { class: 'card grid' }, h('h3', {}, '📺 Ton lien OBS (stable)'), h('p', { class: 'muted small' }, 'Ajoute-le une seule fois dans OBS comme « Source navigateur » (1920 × 1080). Il affiche automatiquement ta salle en cours, sans aucune information secrète.'), copyField(obsUrl), h('button', { class: 'btn small ghost', onclick: async () => { if (!confirm('Le lien actuel cessera de fonctionner. Continuer ?')) return; const np = await request('profile.rotateObs'); session.profile = np; toast('Nouveau lien OBS généré.'); route(); } }, 'Renouveler le lien (si quelqu’un l’a vu)'))),
+      h('div', { class: 'grid cols-2', style: 'margin-top:14px' }, widgetLinks(p)),
       h('h2', {}, 'Mes salles ouvertes'),
       data.rooms.length ? h('div', { class: 'grid cols-2' }, data.rooms.map((r) => { const g = gameById(r.gameId); return h('div', { class: 'card grid', style: `--gc:${g?.color}` }, h('div', { class: 'row spread' }, h('b', {}, `${g?.icon} ${g?.name}`), h('span', { class: 'tag ' + (r.status === 'playing' ? 'live' : '') }, r.status === 'playing' ? 'en jeu' : r.status === 'ended' ? 'terminée' : 'lobby')), h('div', { class: 'small muted' }, `Code ${r.code} · ${r.members} connecté(s) · ${r.isHost ? 'tu es l’hôte' : `co-streamer chez ${r.host}`}`), h('div', { class: 'row' }, h('a', { class: 'btn small primary', href: `/salle/${r.code}/gestion`, 'data-link': true }, '⚙️ Gestion'), h('a', { class: 'btn small', href: `/salle/${r.code}/streamer`, 'data-link': true }, '🎮 Mon écran de jeu'), h('a', { class: 'btn small ghost', href: `/salle/${r.code}`, 'data-link': true }, '👀 Vue viewer'))); })) : h('div', { class: 'empty card' }, 'Aucune salle ouverte.'),
       h('h2', {}, 'Rejoindre une collaboration'),
@@ -179,6 +197,9 @@ function dashboard() {
         h('div', { class: 'card' }, h('h3', {}, 'Meilleurs joueurs de ta communauté'), data.stats.top.length ? h('table', { class: 'tbl' }, h('tr', {}, h('th', {}, 'Joueur'), h('th', {}, 'Victoires'), h('th', {}, 'Parties')), data.stats.top.map((t) => h('tr', {}, h('td', {}, t.name), h('td', {}, t.wins), h('td', {}, t.games)))) : h('p', { class: 'muted' }, '—'))),
       h('h2', {}, 'Dernières parties'),
       h('div', { class: 'card' }, data.stats.recent.length ? h('table', { class: 'tbl' }, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Jeu'), h('th', {}, 'Résultat'), h('th', {}, 'Joueurs')), data.stats.recent.map((r) => h('tr', {}, h('td', {}, fmtDate(r.endedAt)), h('td', {}, gameById(r.game)?.name ?? r.game), h('td', {}, r.label), h('td', {}, r.players)))) : h('p', { class: 'muted' }, '—')));
+    const extra = h('div'); box.append(extra); streamerSections(extra, session.profile || p);
+    const tq = new URLSearchParams(location.search).get('twitch');
+    if (tq === 'ok') toast('✅ Compte Twitch connecté !'); else if (tq === 'erreur') toast('La connexion Twitch a échoué. Réessaie.', true);
   });
 }
 
@@ -209,15 +230,21 @@ async function leaderboards() {
   app.append(h('h1', {}, 'Classements'));
   const sel = h('select', {}, h('option', { value: '' }, 'Tous les jeux'), GAMES.map((g) => h('option', { value: g.id }, `${g.icon} ${g.name}`)));
   const comm = h('input', { placeholder: 'Filtrer par communauté (identifiant)' });
+  const seasons = await fetch(apiUrl('/api/seasons')).then((r) => r.json()).catch(() => ({ current: '', seasons: [] }));
+  const monthName = (s) => { const [y, m] = s.split('-'); return new Date(Date.UTC(+y, +m - 1, 1)).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
+  const season = h('select', {}, h('option', { value: seasons.current }, `Saison en cours (${monthName(seasons.current || '2026-01')})`), seasons.seasons.filter((x) => x.season !== seasons.current).map((x) => h('option', { value: x.season }, `Saison ${monthName(x.season)}`)), h('option', { value: '' }, 'Depuis le début'));
   const out = h('div', { class: 'grid cols-2' });
+  const archive = h('div');
+  const past = seasons.seasons.filter((x) => x.season !== seasons.current && x.podium.length);
+  if (past.length) archive.append(h('h2', {}, '🗂️ Saisons passées'), h('div', { class: 'grid cols-3' }, past.map((x) => h('div', { class: 'card' }, h('h3', {}, monthName(x.season)), h('p', { class: 'small muted' }, `${x.matches} partie(s)`), x.podium.map((p, i) => h('div', {}, `${['🥇', '🥈', '🥉'][i]} ${p.name} — ${p.wins} victoire(s)`))))));
   const load = async () => {
-    const d = await fetch(apiUrl(`/api/leaderboard?game=${sel.value}&community=${encodeURIComponent(comm.value.trim())}`)).then((r) => r.json());
+    const d = await fetch(apiUrl(`/api/leaderboard?game=${sel.value}&community=${encodeURIComponent(comm.value.trim())}&season=${season.value}`)).then((r) => r.json());
     out.innerHTML = '';
     out.append(h('div', { class: 'card' }, h('h3', {}, '🏆 Joueurs'), d.players.length ? h('table', { class: 'tbl' }, h('tr', {}, h('th', {}, '#'), h('th', {}, 'Joueur'), h('th', {}, 'Communauté'), h('th', {}, 'Victoires'), h('th', {}, 'Parties'), h('th', {}, 'Score')), d.players.map((p, i) => h('tr', {}, h('td', {}, i + 1), h('td', {}, p.name), h('td', { class: 'muted' }, p.community), h('td', {}, p.wins), h('td', {}, p.games), h('td', {}, p.score)))) : h('p', { class: 'muted' }, 'Pas encore de résultats.')),
       h('div', { class: 'card' }, h('h3', {}, '🤝 Communautés'), d.communities.length ? h('table', { class: 'tbl' }, h('tr', {}, h('th', {}, 'Communauté'), h('th', {}, 'Victoires'), h('th', {}, 'Parties'), h('th', {}, 'Joueurs')), d.communities.map((c) => h('tr', {}, h('td', {}, c.community), h('td', {}, c.wins), h('td', {}, c.games), h('td', {}, c.players)))) : h('p', { class: 'muted' }, '—')));
   };
-  sel.onchange = load; comm.onchange = load;
-  app.append(h('div', { class: 'filters' }, sel, comm), out);
+  sel.onchange = load; comm.onchange = load; season.onchange = load;
+  app.append(h('p', { class: 'muted' }, 'Une saison dure un mois civil : le classement repart à zéro chaque mois, les saisons passées restent consultables.'), h('div', { class: 'filters' }, season, sel, comm), out, archive);
   load();
 }
 
@@ -246,7 +273,10 @@ function guidePage(kind) {
       sec('6. Modérateurs', ul('Onglet Collaboration → « Inviter un modérateur » : lien à usage unique.', 'Permissions possibles : modérer, gérer les joueurs, déclencher des événements, modérer le vocal.', 'Un modérateur n’a jamais accès à ton écran de jeu privé.')),
       sec('7. Pendant la partie', ul('Lancer, mettre en pause, arrêter : onglet Partie.', 'Événements : boutons d’événements (ou vote automatique de la foule toutes les 60 s, réglable).', 'Paris : ouverts 30 s au début de chaque partie, en points virtuels sans valeur.', 'Si tu te déconnectes en jouant, la partie se met en pause 2 minutes au maximum.')),
       sec('8. Commandes du chat', ul('!vote 1, !vote 2, !vote 3 : voter l’événement proposé.', '!parie streamer 20 / !parie viewers 20 : parier des points.', 'Commandes propres à chaque jeu : voir sa page « Comment jouer ? ».'), h('p', { class: 'small muted' }, `Lecture du chat Twitch : ${f.twitchChat ? 'active sur ce serveur' : 'désactivée sur ce serveur'}. YouTube : ${f.youtubeChat ? 'active' : 'désactivée (clé API non configurée)'}.`)),
-      sec('9. Capacité', h('p', {}, `Ce serveur accepte ${f.maxConnections ?? 50} connexions simultanées au total (streamers, co-streamers, modérateurs, viewers, écrans OBS compris). Au-delà, les nouveaux arrivants attendent dans une file avec leur position.`))));
+      sec('9. Capacité', h('p', {}, `Ce serveur accepte ${f.maxConnections ?? 50} connexions simultanées au total (streamers, co-streamers, modérateurs, viewers, écrans OBS compris). Au-delà, les nouveaux arrivants attendent dans une file avec leur position.`)),
+      sec('10. Soirées, compte à rebours, clips', ul('Mode soirée (onglet Partie) : enchaîne 2 à 10 jeux, score cumulé, podium final annoncé sur le stream.', 'Compte à rebours « prochaine partie dans 5 min », affiché aux viewers et sur les widgets OBS.', 'Clip des 15 dernières secondes de l’écran public (jeux avec arène), téléchargé en vidéo.')),
+      sec('11. Twitch et Discord', ul('Tableau de bord → Connexion Twitch : annonces dans ton chat (début de partie avec le lien, gagnants, podium).', 'Les abonnements, bits et raids sont lus sans connexion : bandeau de remerciement, XP pour la personne, événement offert en jeu.', 'Badges visibles à côté des pseudos : 👑 streamer, ⚔️ modérateur, 💎 VIP, 💜 abonné. Abonnés et VIP prioritaires pour jouer (réglable).', 'Webhook Discord : mêmes annonces sur ton serveur.')),
+      sec('12. Mon contenu', h('p', {}, 'Tableau de bord → Mon contenu : tes propres questions de Quiz, mots de l’Oracle et lois du Royaume.'))));
   } else if (kind === 'viewer') {
     setTitle('Guide du viewer');
     app.append(h('h1', {}, 'Guide du viewer'), h('div', { class: 'doc grid cols-2' },
@@ -255,14 +285,16 @@ function guidePage(kind) {
       sec('Sans micro', ul('Messages rapides sous le chat (un clic).', 'Chat écrit (en jeu, certains jeux le transforment en parole de proximité ou en propositions).', 'Le vocal est facultatif et désactivé par défaut.')),
       sec('La foule', ul('Si tu ne joues pas : vote les événements proposés et parie sur l’issue (points virtuels).', 'Dans certains jeux, la foule a son propre rôle : jury du Procès, propositions de l’Oracle, pièges de l’Oie…')),
       sec('Déconnexion', h('p', {}, 'Si ta connexion coupe, reviens sur la page dans les 30 secondes : tu reprends ta place automatiquement.')),
-      sec('Respect', h('p', {}, 'Le streamer et ses modérateurs peuvent te rendre muet, t’exclure (5 minutes) ou te bannir de la salle.'))));
+      sec('Respect', h('p', {}, 'Le streamer et ses modérateurs peuvent te rendre muet, t’exclure (5 minutes) ou te bannir de la salle.')),
+      sec('Progression', ul('Chaque partie rapporte de l’XP : 10 pour jouer, 25 de plus en cas de victoire, plus ton score. Suivre une partie depuis la foule rapporte 5 XP.', 'Les niveaux débloquent couleurs, formes, accessoires, auras et titres pour ton personnage (page « Mon perso »).', '12 succès à débloquer, et un classement qui repart à zéro chaque mois (saisons).', 'Lie ton compte Twitch pour afficher ton badge d’abonné ou de VIP et gagner de l’XP avec tes abonnements et bits.')),
+      sec('Réactions et accessibilité', ul('Boutons de réaction sous le chat : tes émojis s’envolent sur le stream.', 'Paramètres : mode daltonien, texte agrandi, animations réduites, sons et musique.'))));
   } else {
     setTitle('Documentation technique');
     app.append(h('h1', {}, 'Technique et limites'), h('div', { class: 'doc grid cols-2' },
       sec('Architecture', ul('Un seul serveur Node.js (TypeScript) : HTTP, WebSocket, simulation des jeux, base SQLite intégrée.', 'Le serveur fait autorité : il calcule l’état et envoie à chaque écran une vue filtrée par son rôle.', 'Client web sans framework ni étape de compilation.')),
       sec('Sécurité des informations privées', ul('Chaque écran reçoit uniquement la vue de son rôle (joueur, streamer, public, foule, modération).', 'Les écrans publics des jeux à risque (Effraction) sont en différé.', 'Les permissions sont vérifiées côté serveur à chaque action.')),
-      sec('Fonctionnalités désactivées ou limitées', ul(`Vocal (WebRTC pair-à-pair) : ${f.voice ? 'activé sur ce serveur (expérimental)' : 'désactivé par défaut'}. Sans serveur TURN payant, il échoue derrière certains réseaux ; il est limité à 6 pairs par personne.`, 'Lecture du chat YouTube : nécessite une clé API Google gratuite à quotas (désactivée sans clé).', 'Envoi de messages dans le chat Twitch : non fait (lecture anonyme uniquement).', 'Connexion par compte Twitch/Google : non incluse (profils par clé secrète).')),
-      sec('Capacité', h('p', {}, `Limite globale actuelle : ${f.maxConnections ?? 50} connexions WebSocket simultanées, réglable par la variable MAX_CONNECTIONS ou à chaud par l’API admin.`))));
+      sec('Fonctionnalités désactivées ou limitées', ul(`Vocal (WebRTC pair-à-pair) : ${f.voice ? 'activé sur ce serveur (expérimental)' : 'désactivé par défaut'}. Sans serveur TURN payant, il échoue derrière certains réseaux ; il est limité à 6 pairs par personne.`, 'Lecture du chat YouTube : nécessite une clé API Google gratuite à quotas (désactivée sans clé).', `Écriture dans le chat Twitch et liaison des comptes Twitch : ${f.twitchConnect ? 'activées sur ce serveur' : 'désactivées sur ce serveur (application Twitch gratuite à configurer)'}.`, 'Profils streamer par clé secrète (pas de mot de passe) ; la connexion Twitch sert à écrire dans le chat et à vérifier les badges, pas à se connecter.', `Publicité : ${f.ads ? 'configurée (jamais sur l’écran OBS ni l’écran privé du streamer)' : 'aucune'}.`)),
+      sec('Capacité', h('p', {}, `Limite globale actuelle : ${f.maxConnections ?? 50} connexions WebSocket simultanées, réglable par la variable MAX_CONNECTIONS ou à chaud par l’API admin.`), f.bandwidth?.budgetMb ? h('p', { class: 'small muted' }, `Trafic du mois : ${f.bandwidth.usedMb} Mo sur ${f.bandwidth.budgetMb} Mo. Au-delà de 80 %, les jeux temps réel passent en mode économie ; à 95 %, ils sont suspendus jusqu’au mois suivant (les jeux par phases restent disponibles).`) : null)));
   }
 }
 
@@ -273,6 +305,12 @@ function settingsPage() {
   const local = h('div', { class: 'card grid' }, h('h3', {}, 'Préférences de ce navigateur'),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: prefs.tutorials, onchange: (e) => { prefs.tutorials = e.target.checked; savePrefs(); } }), 'Afficher les tutoriels des jeux'),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: prefs.reduceMotion, onchange: (e) => { prefs.reduceMotion = e.target.checked; savePrefs(); } }), 'Réduire les animations'),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: prefs.colorblind, onchange: (e) => { prefs.colorblind = e.target.checked; savePrefs(); } }), 'Mode daltonien (rouge et vert remplacés par orange et bleu dans les jeux)'),
+    h('label', { class: 'field' }, 'Taille du texte', h('select', { onchange: (e) => { prefs.textSize = Number(e.target.value); savePrefs(); } }, [[100, 'Normale'], [115, 'Grande'], [130, 'Très grande']].map(([v, l]) => h('option', { value: v, selected: prefs.textSize === v }, l)))),
+    h('h3', { style: 'margin:10px 0 0' }, '🔊 Sons'),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: prefs.sound, onchange: (e) => { prefs.sound = e.target.checked; savePrefs(); } }), 'Effets sonores (début, fin, compte à rebours, réactions)'),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: prefs.music, onchange: (e) => { prefs.music = e.target.checked; savePrefs(); applyAudioPrefs(); } }), 'Musique d’ambiance'),
+    h('label', { class: 'field' }, 'Volume', h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: prefs.volume, oninput: (e) => { prefs.volume = Number(e.target.value); savePrefs(); applyAudioPrefs(); } })),
     h('button', { class: 'btn danger', onclick: () => { if (confirm('Effacer le profil et les préférences enregistrés dans ce navigateur ?')) { localStorage.clear(); location.href = '/'; } } }, 'Effacer mes données locales'));
   box.append(local);
   whenReady().then(() => {

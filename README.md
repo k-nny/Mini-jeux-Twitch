@@ -16,7 +16,13 @@ Plateforme web de **32 jeux multijoueurs** pour streamers Twitch et YouTube et l
 - **Collaboration entre streamers** : invitations par lien ou par code, acceptation ou refus, permissions fines, retrait. Chaque streamer garde son OBS. Les viewers sont rattachés à leur communauté, et les classements distinguent les communautés.
 - **Foule et chat** : votes d’événements, paris en points virtuels, commandes `!vote` et `!parie` lues dans le chat Twitch (lecture anonyme, gratuite).
 - **Limite globale de 50 connexions** contrôlée côté serveur, avec file d’attente. Modifiable par variable d’environnement ou à chaud.
-- **Tutoriels** : une page « Comment jouer ? » en 12 rubriques par jeu, un tutoriel viewer passable, et un démarrage rapide pour le streamer.
+- **Tutoriels** : une page « Comment jouer ? » en 12 rubriques par jeu, une **vidéo de démo** par jeu, un tutoriel viewer passable, et un démarrage rapide pour le streamer.
+- **Progression** : XP, 30 niveaux, personnage personnalisable (couleurs, formes, accessoires, auras, titres), 12 succès, classements par saison (mois).
+- **Twitch** : badges abonné 💜, VIP 💎, modérateur ⚔️ et streamer 👑 ; les abonnements, bits et raids donnent de l’XP, un bandeau de remerciement et un événement en jeu. Avec une application Twitch gratuite : annonces des parties et des gagnants dans le chat, liaison des comptes viewers.
+- **Pour le stream** : mode soirée (plusieurs jeux, score cumulé, podium), réactions émojis sur l’écran OBS, widgets OBS (QR code, classement, compte à rebours), clip vidéo des 15 dernières secondes, webhook Discord, sons générés, contenu personnalisé (questions, mots, lois).
+- **Bots** : jusqu’à 20 joueurs automatiques (facile, moyen, difficile) pour compléter une partie, toujours signalés par 🤖.
+- **Accessibilité** : mode daltonien, texte agrandi, animations réduites.
+- **Publicité** : code prêt (bannière ou fin de partie, au choix du streamer) mais **désactivé** tant qu’aucun compte AdSense n’est configuré.
 
 ## Mise en ligne gratuite
 
@@ -43,8 +49,10 @@ npm start            # http://localhost:3000
 | --- | --- |
 | `npm start` | Lance le serveur (lit `.env` s’il existe) |
 | `npm run dev` | Idem, avec redémarrage automatique à chaque modification |
-| `npm test` | 126 tests : 32 jeux, plateforme, performance, synchronisation Supabase |
+| `npm test` | 154 tests : 32 jeux, plateforme, nouveautés, bots, performance, Supabase |
 | `npm run test:e2e` | 32 vérifications dans Chrome (Playwright pour Python, `CHROME=/chemin/chrome`) |
+| `npm run test:features` | 23 vérifications des nouveautés dans Chrome (personnage, widgets, réactions, soirée, bots, clip, démos, pub) |
+| `npm run demos` | Refilme les 32 vidéos de démo (`public/demos/`, nécessite ffmpeg et Chrome) |
 | `npm run test:responsive` | 32 vérifications : 6 formats d’écran (téléphone, tablette, PC), front séparé type Vercel, réveil du serveur |
 | `npm run build:front` | Construit le site pour Vercel dans `dist/` (nécessite `GAME_SERVER_URL`) |
 | `npm run docs` | Régénère `docs/GUIDE_JEUX.md` depuis le code des jeux |
@@ -67,6 +75,12 @@ Copier `.env.example` en `.env`. Les variables principales :
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | *(vide = SQLite locale)* | Données enregistrées dans Supabase (serveur uniquement) |
 | `ALLOWED_ORIGINS` | *(vide = toutes)* | Adresse du site Vercel autorisée à se connecter |
 | `GAME_SERVER_URL` | — | **Build Vercel uniquement** : adresse du serveur de jeu |
+| `PUBLIC_URL` | *(vide)* | Adresse du serveur, requise pour la connexion Twitch |
+| `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | *(vide = désactivé)* | Application Twitch gratuite : écrire dans le chat, vérifier les abonnés, lier les viewers |
+| `CREATOR_TWITCH` | *(vide)* | Pseudo Twitch du créateur de la plateforme (badge 🛠️) |
+| `BANDWIDTH_BUDGET_GB` | 0 (illimité) | Budget de trafic par mois (Render gratuit : 4.5) |
+| `WS_COMPRESSION` | `true` | Compression des messages temps réel |
+| `ADSENSE_CLIENT`, `ADSENSE_SLOT`, `ADSENSE_H5` | *(vide = aucune pub)* | Publicité, à activer plus tard |
 
 ## Structure
 
@@ -78,6 +92,10 @@ server/            serveur Node.js TypeScript
   capacity.ts      limite globale + file d'attente
   db.ts            SQLite intégré à Node (profils, résultats, classements)
   supabase.ts      synchronisation vers Supabase (chargement au démarrage + envois par lots)
+  progress.ts      XP, niveaux, personnage, succès
+  bots.ts          joueurs automatiques (3 niveaux)
+  bandwidth.ts     compteur et budget de trafic
+  chat/twitch-api.ts  connexion Twitch (OAuth), écriture dans le chat, badges
   chat/            Twitch (IRC anonyme) et YouTube (API Data, désactivée sans clé)
   games/           32 jeux + contrat commun (types.ts) + utilitaires (lib.ts)
 public/            client web sans framework ni compilation (config.js : adresse du serveur)

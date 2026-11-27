@@ -52,3 +52,25 @@ for (const m of ['append', 'prepend']) {
   const orig = Element.prototype[m];
   Element.prototype[m] = function (...nodes) { return orig.apply(this, nodes.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false)); };
 }
+
+// ---------- Accessibilité : mode daltonien (rouge/vert → orange/bleu) ----------
+const cbCache = new Map();
+export function cbColor(c) {
+  if (!document.documentElement.classList.contains('cb') || typeof c !== 'string' || c[0] !== '#') return c;
+  if (cbCache.has(c)) return cbCache.get(c);
+  let hex = c.slice(1); let alpha = '';
+  if (hex.length === 3 || hex.length === 4) { alpha = hex.length === 4 ? hex[3] + hex[3] : ''; hex = hex.slice(0, 3).split('').map((x) => x + x).join(''); }
+  else if (hex.length === 8) { alpha = hex.slice(6); hex = hex.slice(0, 6); }
+  const r = parseInt(hex.slice(0, 2), 16) / 255, g = parseInt(hex.slice(2, 4), 16) / 255, b = parseInt(hex.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  let hh = 0; const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (d) { hh = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4; hh = (hh * 60 + 360) % 360; }
+  let nh = hh;
+  if (s > 0.25) { if (hh >= 70 && hh <= 170) nh = 205; else if (hh >= 330 || hh <= 15) nh = 28; }
+  if (nh === hh) { cbCache.set(c, c); return c; }
+  const C = (1 - Math.abs(2 * l - 1)) * s, X = C * (1 - Math.abs(((nh / 60) % 2) - 1)), m = l - C / 2;
+  const [rr, gg, bb] = nh < 60 ? [C, X, 0] : nh < 120 ? [X, C, 0] : nh < 180 ? [0, C, X] : nh < 240 ? [0, X, C] : [X, 0, C];
+  const out = '#' + [rr, gg, bb].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('') + alpha;
+  cbCache.set(c, out); return out;
+}
+export function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = () => rej(new Error('Chargement impossible : ' + src)); document.head.append(s); }); }

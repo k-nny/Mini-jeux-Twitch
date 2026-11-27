@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { Platform } from './platform.ts';
 import { SupabaseSync } from './supabase.ts';
+import { currentSeason } from './db.ts';
 import { GAMES } from './games/index.ts';
 import type { Conn } from './room.ts';
 
@@ -26,6 +27,17 @@ export const config = {
   supabaseUrl: env.SUPABASE_URL ?? '',
   supabaseKey: env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '',
   // Origines autorisées (front Vercel), séparées par des virgules. Vide = toutes.
+  // Connexion Twitch (facultative, application gratuite sur dev.twitch.tv) : écrire dans le chat, lier les viewers
+  twitchClientId: env.TWITCH_CLIENT_ID ?? '',
+  twitchClientSecret: env.TWITCH_CLIENT_SECRET ?? '',
+  publicUrl: (env.PUBLIC_URL ?? '').replace(/\/+$/, ''), // adresse publique de CE serveur (ex. https://brouhaha.onrender.com)
+  frontUrl: (env.FRONT_URL ?? (env.ALLOWED_ORIGINS ?? '').split(',')[0] ?? '').trim().replace(/\/+$/, ''), // adresse du site (Vercel)
+  creatorTwitch: (env.CREATOR_TWITCH ?? '').trim().toLowerCase(), // pseudo Twitch du créateur de la plateforme (badge 🛠️)
+  bandwidthBudgetGb: Number(env.BANDWIDTH_BUDGET_GB ?? 0),
+  // Publicité (facultative) : compte Google AdSense validé. Vide = aucune pub.
+  // Compression des messages WebSocket (divise le trafic par 2,5 à 7 ; coûte un peu de processeur)
+  wsCompression: env.WS_COMPRESSION !== 'false',
+  adsenseClient: (env.ADSENSE_CLIENT ?? '').trim(), adsenseSlot: (env.ADSENSE_SLOT ?? '').trim(), adsenseH5: env.ADSENSE_H5 === 'true', // 0 = pas de limite (Render gratuit : mettre 4.5)
   allowedOrigins: (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
 };
 
@@ -63,9 +75,17 @@ export async function startServer(cfg = config) {
     try {
       if (p === '/api/games') return json(res, 200, GAMES.map((g) => g.meta));
       if (p.startsWith('/api/games/')) { const g = GAMES.find((x) => x.meta.id === p.slice(11)); return g ? json(res, 200, g.meta) : json(res, 404, { error: 'not found' }); }
-      if (p === '/api/leaderboard') return json(res, 200, { players: platform.store.leaderboard({ game: url.searchParams.get('game') || undefined, community: url.searchParams.get('community') || undefined }), communities: platform.store.communityBoard(url.searchParams.get('game') || undefined) });
+      if (p === '/api/leaderboard') {
+        const season = url.searchParams.get('season') || undefined;
+        return json(res, 200, { season: season ?? 'all', players: platform.store.leaderboard({ game: url.searchParams.get('game') || undefined, community: url.searchParams.get('community') || undefined, season }), communities: platform.store.communityBoard(url.searchParams.get('game') || undefined, season) });
+      }
+      if (p === '/api/seasons') return json(res, 200, { current: currentSeason(), seasons: platform.store.seasons() });
+      if (p === '/auth/twitch/callback') {
+        const to = await platform.twitchCallback(url.searchParams.get('code') || '', url.searchParams.get('state') || '');
+        res.writeHead(302, { location: to, 'cache-control': 'no-store' }); return res.end();
+      }
       if (p === '/api/stats') return json(res, 200, { ...platform.store.globalStats(), capacity: platform.capacity.stats(), rooms: platform.rooms.size });
-      if (p === '/api/status') return json(res, 200, { ok: true, capacity: platform.capacity.stats(), features: platform.features(), persistence: sync ? { state: sync.state, pending: sync.pending(), error: sync.state === 'degraded' ? sync.lastError : '' } : { state: 'local' } });
+      if (p === '/api/status') return json(res, 200, { ok: true, capacity: platform.capacity.stats(), features: platform.features(), persistence: sync ? { state: sync.state, pending: sync.pending(), error: sync.state === 'degraded' ? sync.lastError : '', hint: sync.migrationHint } : { state: 'local' }, twitchConnect: !!platform.twitchApi, bandwidth: platform.bandwidth.stats() });
       if (p.startsWith('/api/')) return json(res, 404, { error: 'not found' });
       // fichiers statiques, sinon application monopage
       let file = normalize(join(PUBLIC, p));
@@ -78,7 +98,13 @@ export async function startServer(cfg = config) {
     } catch (e) { console.error(e); res.writeHead(500); res.end('Erreur'); }
   });
 
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024, verifyClient: (info: any) => originOk(info.origin || info.req.headers.origin, info.req.headers.host) });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024, verifyClient: (info: any) => originOk(info.origin || info.req.headers.origin, info.req.headers.host),
+    perMessageDeflate: cfg.wsCompression ? { threshold: 400, zlibDeflateOptions: { level: 1, memLevel: 7 }, concurrencyLimit: 4 } : false });
+  // Bande passante réelle : octets effectivement écrits sur le réseau (HTTP + WebSocket, après compression)
+  const sockets = new Map<any, number>();
+  server.on('connection', (sock) => { sockets.set(sock, 0); sock.on('close', () => { platform.bandwidth.add(sock.bytesWritten - (sockets.get(sock) ?? 0)); sockets.delete(sock); }); });
+  const meter = setInterval(() => { for (const [sock, prev] of sockets) { const now = sock.bytesWritten; platform.bandwidth.add(now - prev); sockets.set(sock, now); } }, 5000);
+  meter.unref();
   wss.on('connection', (ws) => {
     const conn: Conn = { id: randomBytes(8).toString('hex'), send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, sendRaw: (j) => { if (ws.readyState === 1 && ws.bufferedAmount < 512 * 1024) ws.send(j); } };
     let alive = true;
@@ -92,7 +118,7 @@ export async function startServer(cfg = config) {
   server.listen(cfg.port, cfg.host, () => console.log(`Brouhaha prêt sur http://localhost:${cfg.port} — limite ${cfg.maxConnections} connexions, vocal ${cfg.voiceEnabled ? 'activé' : 'désactivé'}, données ${sync ? `Supabase (${sync.state})` : 'SQLite locale'}, ${GAMES.length} jeux.`));
   // Render envoie SIGTERM avant la mise en veille : on vide la file Supabase avant de quitter.
   let stopping = false;
-  const stop = async () => { if (stopping) return; stopping = true; await sync?.close().catch(() => {}); process.exit(0); };
+  const stop = async () => { if (stopping) return; stopping = true; try { for (const [sock, prev] of sockets) platform.bandwidth.add(sock.bytesWritten - prev); platform.bandwidth.commit(); } catch {} await sync?.close().catch(() => {}); process.exit(0); };
   process.once('SIGTERM', stop); process.once('SIGINT', stop);
   return { server, platform, wss, sync };
 }

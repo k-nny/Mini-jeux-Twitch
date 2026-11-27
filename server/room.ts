@@ -3,6 +3,8 @@ import type { Game, Ctx, Participant, Result, Viewer, View, Action } from './gam
 import { seededRng, shuffle } from './games/lib.ts';
 import type { Profile } from './db.ts';
 import { filterText } from './moderation.ts';
+import { COSMETIC_GAMES, titleLabel, type Look } from './progress.ts';
+import { newBrain, think, endChat, BOT_NAMES, BOT_LEVELS, type BotBrain, type BotLevel } from './bots.ts';
 
 export type Perm = 'start' | 'settings' | 'players' | 'moderate' | 'events' | 'private' | 'voice';
 export const ALL_PERMS: Perm[] = ['start', 'settings', 'players', 'moderate', 'events', 'private', 'voice'];
@@ -15,6 +17,10 @@ export const PERM_LABELS: Record<Perm, string> = {
   private: 'Voir les informations privées du streamer principal',
   voice: 'Modérer le vocal',
 };
+
+/** Jeux où l'identité des joueurs est cachée : aucune marque visuelle ajoutée, même pour le streamer. */
+export const HIDDEN_IDENTITY = new Set(['balmasque', 'prophunt', 'possession', 'effraction', 'traitre', 'mutinerie', 'convoi']);
+export const REACTIONS = ['😂', '🔥', '😱', '👏', '❤️', '💀', '🎉', '😮'];
 
 export type ConnRole = 'viewer' | 'manage' | 'streamer' | 'public';
 export interface Conn {
@@ -48,22 +54,51 @@ export interface Member {
   priority: boolean;
   points: number;
   voiceOn: boolean;
+  badges: string[]; // statuts Twitch : broadcaster, moderator, vip, subscriber, founder
+  creator: boolean; // créateur de la plateforme (compte Twitch vérifié)
+  twitchLogin?: string;
+  look?: Look;
+  level: number;
+  reactAt?: number;
 }
+
+/** Icônes affichées à côté d'un pseudo (créateur, streamer, modérateur, VIP, abonné). */
+export function iconsOf(m: Pick<Member, 'kind' | 'badges' | 'creator'>) {
+  let s = '';
+  if (m.creator) s += '🛠️';
+  if (m.kind === 'streamer' || m.badges.includes('broadcaster')) s += '👑';
+  if (m.badges.includes('moderator')) s += '⚔️';
+  if (m.badges.includes('vip')) s += '💎';
+  if (m.badges.includes('subscriber') || m.badges.includes('founder')) s += '💜';
+  return s;
+}
+export const isSupporter = (m: Pick<Member, 'badges'>) => m.badges.some((b) => b === 'subscriber' || b === 'founder' || b === 'vip');
 
 export interface Cohost { profile: Profile; perms: Set<Perm>; playing: boolean; joinedAt: number; }
 export interface Invite { code: string; kind: 'cohost' | 'mod'; perms: Perm[]; status: 'pending' | 'accepted' | 'refused' | 'revoked'; target: string; acceptedBy?: string; createdAt: number; }
 export interface Mod { id: string; name: string; perms: Set<Perm>; key: string; }
-export interface ChatMsg { id: number; from: string; name: string; community: string; text: string; at: number; scope: 'all' | 'team' | 'system'; quick?: boolean; }
+export interface ChatMsg { id: number; from: string; name: string; community: string; text: string; at: number; scope: 'all' | 'team' | 'system'; quick?: boolean; icons?: string; }
 
 export interface Hub {
   games: Map<string, Game>;
   config: { voiceEnabled: boolean; graceMs: number; stunServers: string[] };
-  recordMatch(room: Room, r: Result): void;
+  recordMatch(room: Room, r: Result): { xp: Record<string, { gained: number; before: number; after: number }>; fresh: Record<string, string[]> } | void;
   onRoomChanged(room: Room): void;
   capacityStats(): any;
+  lookOf?(memberId: string): Look | undefined;
+  announce?(room: Room, kind: 'start' | 'winners' | 'series' | 'raid' | 'support', text: string): void;
+  contentFor?(room: Room): string[] | undefined;
+  bandwidth?: { eco(): boolean; blockRealtime(): boolean };
+  seriesPodium?(room: Room, ids: string[]): void;
+  levelUp?(memberId: string, before: number, after: number): { from: number; to: number } | null;
+  achievementLabel?(id: string): string;
+  crowdXp?(room: Room, memberIds: string[]): void;
+  adsMode?(room: Room): string;
+  chatJoinHint?(room: Room, user: string): void;
 }
+export interface SeriesState { games: string[]; idx: number; scores: Map<string, { name: string; community: string; points: number; wins: number; icons: string }>; done: boolean; autoAt?: number; }
 
-interface Match {
+export interface Match {
   game: Game;
   state: any;
   ctx: Ctx;
@@ -76,6 +111,8 @@ interface Match {
   startedAt: number;
   publicBuffer: { at: number; view: View }[];
   lastPublic?: View;
+  decor: Map<string, { prefix: string; color?: string; shape?: string; ring?: string; mode: 'full' | 'accent' | 'streamer' }>;
+  clip: { at: number; view: View }[];
 }
 
 export class Room {
@@ -84,7 +121,14 @@ export class Room {
   host: Profile;
   gameId: string;
   settings: Record<string, any> = {};
-  roomSettings = { selectMode: 'first' as 'first' | 'random', crowdVotes: true, crowdVoteEvery: 60, bets: true, chatCommands: true, voice: false, allowGuests: true, slowChat: 1 };
+  roomSettings = { selectMode: 'first' as 'first' | 'random', crowdVotes: true, crowdVoteEvery: 60, bets: true, chatCommands: true, voice: false, allowGuests: true, slowChat: 1, supporterPriority: true, supportEvents: true, reactions: true, autoNext: true, bots: 0, botLevel: 'moyen' as BotLevel };
+  bots = new Map<string, BotBrain>(); // bots de la partie en cours
+  series?: SeriesState;
+  nextAt = 0; // compte à rebours « prochaine partie » (affiché sur les widgets OBS)
+  reactBuf: { e: string; img?: string }[] = [];
+  banner?: { text: string; until: number; kind: string };
+  lastXp?: { name: string; gained: number; level?: string; icons: string }[];
+  crowdActive = new Set<string>(); // membres de la foule (site ou chat) ayant participé pendant la partie
   status: 'lobby' | 'playing' | 'ended' = 'lobby';
   paused = false;
   pausedReason = '';
@@ -121,7 +165,7 @@ export class Room {
   // ---------- Identités & permissions ----------
   ensureMember(id: string, name: string, kind: Member['kind'], community: string): Member {
     let m = this.members.get(id);
-    if (!m) { m = { id, name, kind, community, conns: 0, lastSeen: Date.now(), mutedText: false, mutedVoice: false, wantsToPlay: false, priority: false, points: 100, voiceOn: false }; this.members.set(id, m); }
+    if (!m) { m = { id, name, kind, community, conns: 0, lastSeen: Date.now(), mutedText: false, mutedVoice: false, wantsToPlay: false, priority: false, points: 100, voiceOn: false, badges: [], creator: false, level: 1 }; this.members.set(id, m); }
     else { m.name = name || m.name; if (kind === 'streamer') m.kind = 'streamer'; m.community = community || m.community; }
     return m;
   }
@@ -216,6 +260,7 @@ export class Room {
       const delayed = (this.match.game.meta.publicDelayMs ?? 0) > 0 && this.status === 'playing';
       view = v.kind === 'public' || v.kind === 'mod' || (v.kind === 'crowd' && delayed) ? this.match.lastPublic ?? this.computeView({ kind: 'public', id: '' }) : this.computeView(v);
     }
+    view = this.decorate(view);
     // décors fixes (bgEnts) envoyés une seule fois par connexion
     let out: any = view;
     if (view?.widgets?.some((w: any) => w.bgKey)) {
@@ -226,6 +271,44 @@ export class Room {
     if (json === c.lastView) return; // rien n'a changé : on n'envoie rien
     c.lastView = json;
     if (c.sendRaw) c.sendRaw(json); else c.send(JSON.parse(json));
+  }
+
+  /** Applique l'apparence des joueurs (niveau, accessoires) et met le streamer en avant, dans les jeux qui s'y prêtent. */
+  decorate(view: View | null): View | null {
+    const d = this.match?.decor;
+    if (!view || !d?.size) return view;
+    const fix = (e: any) => {
+      const x = e.id && d.get(e.id); if (!x) return e;
+      const out = { ...e };
+      if (x.prefix && out.label) out.label = `${x.prefix} ${out.label}`;
+      if (x.mode === 'full') { if (x.color) out.c = x.color; if (x.shape && x.shape !== 'circle') out.shape = x.shape; if (x.ring) out.ring = x.ring; }
+      else if ((x.mode === 'accent' || x.mode === 'streamer') && x.ring && !out.ring) out.ring = x.ring;
+      return out;
+    };
+    let changed = false;
+    const widgets = view.widgets.map((w: any) => {
+      if (w.t === 'arena' && w.ents?.some((e: any) => e.id && d.has(e.id))) { changed = true; return { ...w, ents: w.ents.map(fix) }; }
+      if (w.t === 'track' && w.marks?.some((m: any) => m.id && d.has(m.id))) { changed = true; return { ...w, marks: w.marks.map(fix) }; }
+      return w;
+    });
+    return changed ? { ...view, widgets } : view;
+  }
+  buildDecor(participants: Participant[]) {
+    const decor: Match['decor'] = new Map();
+    const mode = COSMETIC_GAMES[this.gameId];
+    for (const p of participants) {
+      const mem = this.members.get(p.id); if (!mem) continue;
+      const icons = iconsOf(mem);
+      if (p.isStreamer) { decor.set(p.id, { prefix: icons || '👑', ring: '#fbbf24', mode: mode ? 'streamer' : 'streamer' }); continue; }
+      if (p.id.startsWith('b:')) continue;
+      if (!mode) continue; // jeux à rôles cachés : aucune apparence ajoutée (elle trahirait les joueurs)
+      const look = this.hub.lookOf?.(p.id);
+      const supporterRing = isSupporter(mem) ? '#a78bfa' : undefined;
+      decor.set(p.id, { prefix: [icons, look?.acc].filter(Boolean).join(''), color: look?.color, shape: look?.shape, ring: look?.ring || supporterRing || (mem.creator ? '#fbbf24' : undefined), mode });
+    }
+    // jeux à rôles cachés : on n'ajoute que la couronne du streamer s'il est visible de tous… sauf si le jeu cache des identités
+    if (!mode && HIDDEN_IDENTITY.has(this.gameId)) decor.clear();
+    return decor;
   }
 
   broadcastViews() {
@@ -239,6 +322,11 @@ export class Room {
         const head = this.match.publicBuffer[0];
         this.match.lastPublic = Date.now() - head.at >= delay ? head.view : { phase: 'différé', title: this.match.game.meta.name, banner: `Écran public en différé de ${Math.round(delay / 1000)} s (anti-triche)`, widgets: [] };
       } else this.match.lastPublic = pub;
+      // clip : 15 dernières secondes de l'écran public (jeux avec arène), à ~7 images/s
+      if (this.status === 'playing' && this.match.game.meta.realtime && pub.widgets.some((w) => w.t === 'arena')) {
+        const cl = this.match.clip; const now = Date.now();
+        if (!cl.length || now - cl[cl.length - 1].at >= 140) { cl.push({ at: now, view: this.decorate(this.match.lastPublic ?? pub)! }); while (cl.length && now - cl[0].at > 15_000) cl.shift(); }
+      }
     }
     for (const c of this.conns) this.sendView(c);
   }
@@ -258,8 +346,15 @@ export class Room {
       cohosts: [...this.cohosts.values()].map((x) => ({ name: x.profile.name, slug: x.profile.slug, id: x.profile.id, playing: x.playing, perms: manage ? [...x.perms] : undefined })),
       communities: this.communities(),
       counts: { members: members.filter((m) => m.conns > 0).length, players: members.filter((m) => m.wantsToPlay && m.conns > 0).length, max: meta.maxPlayers },
-      me: { memberId: c.memberId, name: me?.name, role: c.role, perms, isHost: this.isHost(c), isCohost: !!c.profile && this.cohosts.has(c.profile.id), playing: !!part, wantsToPlay: !!me?.wantsToPlay, community: me?.community, points: me?.points ?? 0, mutedText: !!me?.mutedText, modName: c.modId ? this.mods.get(c.modId)?.name : undefined },
-      members: manage ? members.map((m) => ({ id: m.id, name: m.name, kind: m.kind, community: m.community, online: m.conns > 0, wantsToPlay: m.wantsToPlay, priority: m.priority, mutedText: m.mutedText, mutedVoice: m.mutedVoice, playing: !!this.match?.participants.some((p) => p.id === m.id) && !this.match?.left.has(m.id) })) : undefined,
+      me: { memberId: c.memberId, name: me?.name, icons: me ? iconsOf(me) : '', level: me?.level ?? 1, role: c.role, perms, isHost: this.isHost(c), isCohost: !!c.profile && this.cohosts.has(c.profile.id), playing: !!part, wantsToPlay: !!me?.wantsToPlay, community: me?.community, points: me?.points ?? 0, mutedText: !!me?.mutedText, modName: c.modId ? this.mods.get(c.modId)?.name : undefined },
+      members: manage ? members.map((m) => ({ id: m.id, name: m.name, kind: m.kind, community: m.community, online: m.conns > 0, wantsToPlay: m.wantsToPlay, priority: m.priority, mutedText: m.mutedText, mutedVoice: m.mutedVoice, playing: !!this.match?.participants.some((p) => p.id === m.id) && !this.match?.left.has(m.id), icons: iconsOf(m), level: m.level, supporter: isSupporter(m) })) : undefined,
+      lobby: members.filter((m) => m.conns > 0 && (m.wantsToPlay || m.kind === 'streamer')).sort((a, b) => (b.kind === 'streamer' ? 1 : 0) - (a.kind === 'streamer' ? 1 : 0) || +b.creator - +a.creator || +isSupporter(b) - +isSupporter(a) || b.level - a.level).slice(0, 40).map((m) => ({ name: m.name, icons: iconsOf(m), level: m.level, title: m.look ? titleLabel(m.look.title) : '', acc: m.look?.acc ?? '', color: m.look?.color, streamer: m.kind === 'streamer', creator: m.creator, supporter: isSupporter(m) })),
+      series: this.series ? { games: this.series.games, idx: this.series.idx, done: this.series.done, autoIn: this.series.autoAt ? Math.max(0, Math.ceil((this.series.autoAt - Date.now()) / 1000)) : 0, standings: [...this.series.scores.entries()].sort((a, b) => b[1].points - a[1].points).slice(0, 20).map(([, v]) => v) } : null,
+      nextIn: this.nextAt > Date.now() ? Math.ceil((this.nextAt - Date.now()) / 1000) : 0,
+      banner: this.banner && this.banner.until > Date.now() ? this.banner : null,
+      lastXp: this.status !== 'playing' ? this.lastXp : undefined,
+      clipAvailable: !!this.match?.clip.length,
+      ads: c.role === 'viewer' ? this.hub.adsMode?.(this) ?? 'none' : 'none', // jamais sur OBS, l'écran privé ni la gestion
       participants: this.match?.participants.map((p) => ({ id: p.id, name: p.name, community: p.community, isStreamer: p.isStreamer, left: this.match!.left.has(p.id) })),
       invites: this.isHost(c) || this.can(c, 'moderate') ? [...this.invites.values()].filter((i) => this.isHost(c) || i.kind === 'mod') : undefined,
       mods: manage ? [...this.mods.values()].map((m) => ({ id: m.id, name: m.name, perms: [...m.perms] })) : undefined,
@@ -284,7 +379,7 @@ export class Room {
     for (const c of this.conns) if (to === null || c.memberId === to) c.send({ t: 'toast', msg });
   }
   system(text: string) { this.pushChat({ id: ++this.chatSeq, from: 'system', name: 'Salle', community: '', text, at: Date.now(), scope: 'system' }); }
-  pushChat(m: ChatMsg) { this.chat.push(m); if (this.chat.length > 150) this.chat.shift(); this.markRoom(); }
+  pushChat(m: ChatMsg) { const mem = this.members.get(m.from); if (mem && !m.icons) m.icons = iconsOf(mem) || undefined; this.chat.push(m); if (this.chat.length > 150) this.chat.shift(); this.markRoom(); }
 
   // ---------- Boucle ----------
   start() {
@@ -311,14 +406,32 @@ export class Room {
           if (this.status !== 'playing') break;
         }
         if (guard >= 5) this.acc = 0;
+        if (this.bots.size && this.status === 'playing') this.botsThink();
         this.crowdLoop();
       }
       this.flushToasts();
-      const every = m.game.meta.realtime ? Math.max(66, m.game.meta.tickMs) : 250; // 15 images/s au maximum
+      const eco = !!this.hub.bandwidth?.eco();
+      const every = m.game.meta.realtime ? Math.max(eco ? 133 : 66, m.game.meta.tickMs) : 250; // 15 images/s au maximum (7,5 en mode économie)
       if (now - this.lastBroadcast >= every) { this.lastBroadcast = now; this.broadcastViews(); }
     }
+    if (this.series?.autoAt && now >= this.series.autoAt && this.status === 'ended') { this.series.autoAt = undefined; const err = this.seriesNext(); if (err) { this.system(`Soirée : ${err}`); } }
+    if (this.reactBuf.length && now - this.lastReact >= 250) { this.lastReact = now; const items = this.reactBuf.splice(0, 12); this.reactBuf.length = 0; for (const c of this.conns) c.send({ t: 'react', items }); }
+    if (this.banner && this.banner.until <= now) { this.banner = undefined; this.markRoom(); }
+    if (this.nextAt && this.nextAt <= now) { this.nextAt = 0; this.markRoom(); }
+    if (this.series?.autoAt || this.nextAt) { if (now - this.lastTickRoom >= 1000) { this.lastTickRoom = now; this.markRoom(); } }
     this.flushRoom();
   }
+  private lastReact = 0;
+  botsThink() {
+    const m = this.match!;
+    for (const b of this.bots.values()) {
+      if (m.left.has(b.id)) continue;
+      let acts: any[] = [];
+      try { const v = m.game.view(m.state, m.ctx, { kind: 'player', id: b.id }); acts = think(b, m.game, m.state, m.ctx, v); } catch (e) { console.error('bot', this.gameId, e); }
+      for (const a of acts) { try { m.game.action(m.state, m.ctx, b.id, a); } catch (e) { console.error('bot action', this.gameId, e); } if (this.status !== 'playing') return; }
+    }
+  }
+  private lastTickRoom = 0;
 
   checkPresence() {
     const m = this.match!; const grace = this.hub.config.graceMs;
@@ -355,22 +468,29 @@ export class Room {
     streamerParts.push({ id: hostMem.id, name: this.host.name, isStreamer: true, community: this.host.slug });
     for (const co of this.cohosts.values()) if (co.playing) streamerParts.push({ id: 'p:' + co.profile.id, name: co.profile.name, isStreamer: true, community: co.profile.slug });
     let pool = [...this.members.values()].filter((m) => m.kind === 'viewer' && m.wantsToPlay && m.conns > 0);
-    const prio = pool.filter((m) => m.priority);
-    let rest = pool.filter((m) => !m.priority);
+    if (meta.realtime && this.hub.bandwidth?.blockRealtime()) return 'Budget de bande passante du mois presque épuisé : les jeux temps réel sont suspendus jusqu’au mois prochain (les jeux par phases restent disponibles).';
+    const isPrio = (m: Member) => m.priority || (this.roomSettings.supporterPriority && (isSupporter(m) || m.creator));
+    const prio = pool.filter(isPrio);
+    let rest = pool.filter((m) => !isPrio(m));
     if (this.roomSettings.selectMode === 'random') rest = shuffle(Math.random, rest);
     pool = [...prio, ...rest];
     const room = Math.max(0, meta.maxPlayers - streamerParts.length);
     const viewers = pool.slice(0, room).map((m) => ({ id: m.id, name: m.name, isStreamer: false, community: m.community }));
     const participants = [...streamerParts, ...viewers];
+    // bots : complètent les places libres (jamais à la place d'un humain)
+    const nBots = Math.max(0, Math.min(this.roomSettings.bots, meta.maxPlayers - participants.length, BOT_NAMES.length));
+    const botParts = Array.from({ length: nBots }, (_, i) => ({ id: `b:${i + 1}`, name: `${BOT_NAMES[i]} 🤖`, isStreamer: false, community: this.host.slug }));
+    participants.push(...botParts);
     if (participants.length < meta.minPlayers) return `Il faut au moins ${meta.minPlayers} participants (actuellement ${participants.length}). Les viewers doivent cliquer « Je veux jouer ».`;
     const rng = seededRng(Math.floor(Math.random() * 2 ** 31));
-    const match: Match = { game: this.game, state: null, participants, left: new Set(), elapsed: 0, toasts: [], log: [], startedAt: Date.now(), publicBuffer: [], ctx: null as any };
+    const match: Match = { game: this.game, state: null, participants, left: new Set(), elapsed: 0, toasts: [], log: [], startedAt: Date.now(), publicBuffer: [], ctx: null as any, decor: new Map(), clip: [] };
     const ctx: Ctx = {
       now: 0, rng, settings: { ...this.settings, cohostSide: this.settings.cohostSide ?? 'with' }, participants,
       log: (msg) => { match.log.push(msg); if (match.log.length > 50) match.log.shift(); },
       toast: (to, msg) => match.toasts.push({ to, msg }),
       end: (r) => this.finish(r),
       crowdSize: () => [...this.members.values()].filter((x) => x.conns > 0 && !participants.some((p) => p.id === x.id)).length,
+      content: this.hub.contentFor?.(this),
     };
     match.ctx = ctx;
     this.match = match;
@@ -380,7 +500,12 @@ export class Room {
     this.crowd.nextVoteAt = Date.now() + this.roomSettings.crowdVoteEvery * 1000;
     setTimeout(() => { if (this.match === match) { this.crowd.betsOpen = false; this.markRoom(); } }, 30_000);
     this.acc = 0;
-    this.system(`Partie de ${meta.name} lancée avec ${participants.length} participants.`);
+    this.bots = new Map(botParts.map((b) => [b.id, newBrain(b.id, this.roomSettings.botLevel, seededRng(Math.floor(Math.random() * 2 ** 31)))]));
+    match.decor = this.buildDecor(participants);
+    this.nextAt = 0; this.lastXp = undefined; this.crowdActive.clear();
+    if (this.series) this.series.autoAt = undefined;
+    this.system(`Partie de ${meta.name} lancée avec ${participants.length} participants${botParts.length ? ` (dont ${botParts.length} bot${botParts.length > 1 ? 's' : ''}, niveau ${this.roomSettings.botLevel})` : ''}.`);
+    this.hub.announce?.(this, 'start', `🎮 ${meta.name} commence sur Brouhaha avec ${participants.length} joueurs${this.series ? ` (soirée : jeu ${this.series.idx + 1}/${this.series.games.length})` : ''} ! Code de la salle : ${this.code}`);
     this.markRoom(); this.flushRoom(); this.broadcastViews(); // l'état de la salle part avant la première vue
     return null;
   }
@@ -401,8 +526,91 @@ export class Room {
     this.crowd.bets.clear(); this.crowd.betsOpen = false;
     this.history.push({ game: this.gameId, label: r.label, at: Date.now() });
     this.system(`Fin de partie : ${r.label}`);
-    try { this.hub.recordMatch(this, r); } catch (e) { console.error('record error', e); }
+    let rec: any;
+    try { rec = this.hub.recordMatch(this, r); } catch (e) { console.error('record error', e); }
+    // XP, niveaux et succès : un message à chaque joueur, et un récapitulatif dans la salle
+    this.lastXp = [];
+    if (rec?.xp) for (const [id, x] of Object.entries(rec.xp) as [string, any][]) {
+      const mem = this.members.get(id); const p = m.participants.find((q) => q.id === id); if (!p) continue;
+      const lv = this.hub.levelUp?.(id, x.before, x.after);
+      if (mem && lv) mem.level = lv.to;
+      this.toastTo(id, `+${x.gained} XP${lv ? ` · niveau ${lv.to} atteint ! De nouveaux éléments sont débloqués pour ton personnage.` : ''}`);
+      for (const a of rec.fresh?.[id] ?? []) this.toastTo(id, `🏅 Succès débloqué : ${this.hub.achievementLabel?.(a) ?? a}`);
+      this.lastXp.push({ name: p.name, gained: x.gained, level: lv ? `niveau ${lv.to}` : undefined, icons: mem ? iconsOf(mem) : '' });
+    }
+    this.lastXp.sort((a, b) => b.gained - a.gained);
+    const crowd = [...this.crowdActive].filter((id) => !m.participants.some((p) => p.id === id));
+    if (crowd.length) { this.hub.crowdXp?.(this, crowd); for (const id of crowd) this.toastTo(id, '+5 XP de participation (foule)'); }
+    const winnerNames = r.winners.map((id) => { const mem = this.members.get(id); const p = m.participants.find((q) => q.id === id); return `${mem ? iconsOf(mem) : ''}${p?.name ?? id}`; });
+    this.hub.announce?.(this, 'winners', `🏆 ${m.game.meta.name} : ${winnerNames.length ? `victoire de ${winnerNames.slice(0, 6).join(', ')}${winnerNames.length > 6 ? ` et ${winnerNames.length - 6} autres` : ''}` : 'aucun gagnant'} — ${r.label}`);
+    if (this.series && !this.series.done) this.seriesScore(r);
+    for (const b of this.bots.values()) { const t = endChat(b.level, r.winners.includes(b.id), b.rng); const p = m.participants.find((q) => q.id === b.id); if (t && p) this.pushChat({ id: ++this.chatSeq, from: b.id, name: p.name, community: p.community, text: t, at: Date.now(), scope: 'all' }); }
     this.markRoom(); this.flushRoom(); this.broadcastViews();
+  }
+
+  // ---------- Mode soirée : plusieurs jeux à la suite, score cumulé, podium ----------
+  startSeries(games: string[]): string | null {
+    if (this.status === 'playing') return 'Arrête d’abord la partie en cours.';
+    const list = games.filter((g) => this.hub.games.has(g)).slice(0, 10);
+    if (list.length < 2) return 'Choisis au moins 2 jeux pour une soirée.';
+    this.series = { games: list, idx: 0, scores: new Map(), done: false };
+    this.gameId = list[0]; this.match = undefined; this.status = 'lobby'; this.resetSettings();
+    this.system(`🎉 Soirée Brouhaha : ${list.length} jeux au programme. Le classement se cumule d’un jeu à l’autre.`);
+    this.markRoom(); for (const x of this.conns) this.sendView(x);
+    return null;
+  }
+  seriesScore(r: Result) {
+    const s = this.series!; const m = this.match!;
+    // barème : 10 points au vainqueur, puis selon le classement de la partie, 2 points de participation
+    const ranked = Object.entries(r.scores).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    const order = [...new Set([...r.winners, ...ranked, ...m.participants.map((p) => p.id)])];
+    order.forEach((id, i) => {
+      const p = m.participants.find((q) => q.id === id); if (!p) return;
+      const mem = this.members.get(id);
+      const pts = r.winners.includes(id) ? 10 : Math.max(2, 7 - i);
+      const cur = s.scores.get(id) ?? { name: p.name, community: p.community, points: 0, wins: 0, icons: mem ? iconsOf(mem) : '' };
+      cur.points += pts; if (r.winners.includes(id)) cur.wins++;
+      s.scores.set(id, cur);
+    });
+    if (s.idx >= s.games.length - 1) {
+      s.done = true;
+      const podium = [...s.scores.entries()].sort((a, b) => b[1].points - a[1].points).slice(0, 3);
+      this.system(`🎉 Fin de la soirée ! Podium : ${podium.map(([, v], i) => `${['🥇', '🥈', '🥉'][i]} ${v.name} (${v.points} pts)`).join(' · ')}`);
+      this.banner = { text: `🎉 Podium de la soirée : ${podium.map(([, v], i) => `${['🥇', '🥈', '🥉'][i]} ${v.name}`).join('  ')}`, until: Date.now() + 30_000, kind: 'series' };
+      this.hub.seriesPodium?.(this, podium.map(([id]) => id));
+      this.hub.announce?.(this, 'series', `🎉 Fin de la soirée Brouhaha ! ${podium.map(([, v], i) => `${['🥇', '🥈', '🥉'][i]} ${v.name} (${v.points} pts)`).join(' ')}`);
+    } else if (this.roomSettings.autoNext) s.autoAt = Date.now() + 20_000;
+  }
+  seriesNext(): string | null {
+    const s = this.series; if (!s || s.done) return 'Aucune soirée en cours.';
+    if (this.status === 'playing') return 'La partie n’est pas terminée.';
+    s.autoAt = undefined;
+    if (this.status === 'ended' || this.match) { s.idx++; }
+    if (s.idx >= s.games.length) { s.done = true; return 'La soirée est terminée.'; }
+    this.gameId = s.games[s.idx]; this.match = undefined; this.status = 'lobby'; this.resetSettings();
+    this.markRoom(); for (const x of this.conns) this.sendView(x);
+    return this.startMatch();
+  }
+
+  // ---------- Soutiens Twitch (abonnements, bits, raids) ----------
+  onSupport(e: { kind: string; user: string; display: string; count: number; months?: number }, xp: number) {
+    const what = e.kind === 'bits' ? `${e.count} bits` : e.kind === 'subgift' ? `${e.count} abonnement${e.count > 1 ? 's' : ''} offert${e.count > 1 ? 's' : ''}` : e.kind === 'resub' ? `se réabonne (${e.months} mois)` : e.kind === 'raid' ? `raid avec ${e.count} viewers` : 's’abonne';
+    const text = e.kind === 'raid' ? `🚀 Raid de ${e.display} avec ${e.count} viewers ! Bienvenue, rejoignez la partie avec le code ${this.code}` : `💜 Merci ${e.display} : ${what}${xp ? ` (+${xp} XP)` : ''} !`;
+    this.banner = { text, until: Date.now() + 12_000, kind: e.kind };
+    this.system(text); this.toastTo(null, text);
+    for (let i = 0; i < Math.min(15, 3 + Math.floor((e.kind === 'bits' ? e.count / 100 : e.count))); i++) this.reactBuf.push({ e: e.kind === 'raid' ? '🚀' : '💜' });
+    // pendant une partie : le soutien déclenche un événement du jeu, offert par la personne
+    const m = this.match;
+    if (e.kind !== 'raid' && this.roomSettings.supportEvents && m && this.status === 'playing' && !this.paused) {
+      const evs = m.game.meta.events.filter((x) => x.crowd);
+      if (evs.length && (e.kind !== 'bits' || e.count >= 100)) this.triggerEvent(evs[Math.floor(Math.random() * evs.length)].id, `offert par ${e.display}`);
+    }
+    this.markRoom();
+  }
+  react(memberId: string | undefined, emoji: string, img?: string) {
+    if (!this.roomSettings.reactions) return;
+    if (memberId) { const mem = this.members.get(memberId); if (!mem || mem.mutedText) return; if (mem.reactAt && Date.now() - mem.reactAt < 700) return; mem.reactAt = Date.now(); }
+    if (this.reactBuf.length < 40) this.reactBuf.push(img ? { e: emoji, img } : { e: emoji });
   }
 
   abort(reason: string) {
@@ -471,11 +679,12 @@ export class Room {
     if (this.bans.has(user.id) || this.bans.has(user.name.toLowerCase())) return;
     const [cmdRaw, ...args] = t.startsWith('!') ? t.slice(1).split(/\s+/) : ['', ...t.split(/\s+/)];
     const cmd = cmdRaw.toLowerCase();
-    if (cmd === 'vote') { const n = parseInt(args[0]) - 1; this.crowdVote(mem.id, n); return; }
-    if (cmd === 'parie' || cmd === 'bet') { const side = /^str/i.test(args[0] || '') ? 'streamer' : 'viewers'; this.crowdBet(mem.id, side, parseInt(args[1]) || 10); return; }
+    if (cmd === 'vote') { const n = parseInt(args[0]) - 1; if (!this.crowdVote(mem.id, n)) this.crowdActive.add(mem.id); return; }
+    if (cmd === 'joue' && !(this.match && this.status === 'playing' && this.gameId === 'billes')) { this.hub.chatJoinHint?.(this, user.name); return; }
+    if (cmd === 'parie' || cmd === 'bet') { const side = /^str/i.test(args[0] || '') ? 'streamer' : 'viewers'; if (!this.crowdBet(mem.id, side, parseInt(args[1]) || 10)) this.crowdActive.add(mem.id); return; }
     const m = this.match;
     if (m && this.status === 'playing' && m.game.chat) {
-      try { m.game.chat(m.state, m.ctx, user, cmd, args); } catch (e) { console.error(e); }
+      try { m.game.chat(m.state, m.ctx, user, cmd, args); if (cmd) this.crowdActive.add(mem.id); } catch (e) { console.error(e); }
     }
   }
 
@@ -508,9 +717,11 @@ export class Room {
           if (msg.roomSettings) {
             const r = msg.roomSettings;
             if (r.selectMode === 'first' || r.selectMode === 'random') this.roomSettings.selectMode = r.selectMode;
-            for (const k of ['crowdVotes', 'bets', 'chatCommands', 'voice', 'allowGuests'] as const) if (k in r) (this.roomSettings as any)[k] = !!r[k];
+            for (const k of ['crowdVotes', 'bets', 'chatCommands', 'voice', 'allowGuests', 'supporterPriority', 'supportEvents', 'reactions', 'autoNext'] as const) if (k in r) (this.roomSettings as any)[k] = !!r[k];
             if ('crowdVoteEvery' in r) this.roomSettings.crowdVoteEvery = Math.max(20, Math.min(600, Number(r.crowdVoteEvery) || 60));
             if ('slowChat' in r) this.roomSettings.slowChat = Math.max(0, Math.min(30, Number(r.slowChat) || 0));
+            if ('bots' in r) this.roomSettings.bots = Math.max(0, Math.min(20, Math.floor(Number(r.bots) || 0)));
+            if (BOT_LEVELS.includes(r.botLevel)) this.roomSettings.botLevel = r.botLevel;
           }
           this.markRoom(); return null;
         }
@@ -617,11 +828,21 @@ export class Room {
           if (!m || this.status !== 'playing' || this.paused || !mem || !m.game.chat) return null;
           if (m.participants.some((p) => p.id === mem.id) && !m.left.has(mem.id)) return null;
           const cmd = String(msg.cmd || '').toLowerCase().slice(0, 20); const args = (Array.isArray(msg.args) ? msg.args : []).map((x: any) => filterText(String(x)).slice(0, 60)).slice(0, 4);
-          try { m.game.chat(m.state, m.ctx, { id: mem.id, name: mem.name, community: mem.community }, cmd, args); } catch (e) { console.error(e); }
+          try { m.game.chat(m.state, m.ctx, { id: mem.id, name: mem.name, community: mem.community }, cmd, args); this.crowdActive.add(mem.id); } catch (e) { console.error(e); }
           this.flushToasts(); return null;
         }
-        case 'crowd.vote': return c.memberId ? this.crowdVote(c.memberId, Number(msg.option)) : 'Inconnu.';
-        case 'crowd.bet': return c.memberId ? this.crowdBet(c.memberId, msg.side === 'streamer' ? 'streamer' : 'viewers', Number(msg.amount)) : 'Inconnu.';
+        case 'react': { const e = String(msg.e || ''); if (REACTIONS.includes(e)) this.react(c.memberId, e); return null; }
+        case 'series.start': need('start'); return this.startSeries(Array.isArray(msg.games) ? msg.games.map(String) : []);
+        case 'series.next': need('start'); return this.seriesNext();
+        case 'series.stop': need('start'); this.series = undefined; this.system('Soirée arrêtée.'); this.markRoom(); return null;
+        case 'room.countdown': { need('start'); const min = Math.max(0, Math.min(60, Number(msg.minutes) || 0)); this.nextAt = min ? Date.now() + min * 60_000 : 0; this.markRoom(); return null; }
+        case 'room.clip': {
+          if (!this.permsOf(c).size) return 'Permission refusée.';
+          const cl = this.match?.clip ?? []; if (!cl.length) return 'Aucun clip : le clip enregistre les 15 dernières secondes des jeux avec arène.';
+          return { ok: { frames: cl.map((f) => ({ t: f.at - cl[0].at, view: f.view })), game: this.gameId } };
+        }
+        case 'crowd.vote': { if (!c.memberId) return 'Inconnu.'; const e = this.crowdVote(c.memberId, Number(msg.option)); if (!e) this.crowdActive.add(c.memberId); return e; }
+        case 'crowd.bet': { if (!c.memberId) return 'Inconnu.'; const e = this.crowdBet(c.memberId, msg.side === 'streamer' ? 'streamer' : 'viewers', Number(msg.amount)); if (!e) this.crowdActive.add(c.memberId); return e; }
         default: return 'Message inconnu.';
       }
     } catch (e: any) { return e.message || 'Erreur.'; }

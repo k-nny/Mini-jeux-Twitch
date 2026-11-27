@@ -14,7 +14,7 @@ const RANDOM: { name: string; fx: Partial<Record<Stat, number>> }[] = [
   { name: 'Mauvaise récolte', fx: { peuple: -1, tresor: -1 } }, { name: 'Invasion à la frontière', fx: { armee: -2 } }, { name: 'Découverte d’une mine d’or', fx: { tresor: 2 } },
   { name: 'Émeute', fx: { ordre: -2 } }, { name: 'Bonne saison', fx: { peuple: 1 } }, { name: 'Épidémie', fx: { peuple: -2 } }, { name: 'Victoire militaire', fx: { armee: 1, peuple: 1 } }, { name: 'Complot déjoué', fx: { ordre: 1 } },
 ];
-interface S { round: number; rounds: number; stats: Record<Stat, number>; phase: 'vote' | 'bilan'; phaseEnd: number; laws: number[]; votes: Map<string, number>; nextEvent: number; vetoUsed: boolean; vetoed: number; kings: string[]; factions: Map<string, Stat>; log: string[]; }
+interface S { lawList: { name: string; fx: Partial<Record<Stat, number>> }[]; round: number; rounds: number; stats: Record<Stat, number>; phase: 'vote' | 'bilan'; phaseEnd: number; laws: number[]; votes: Map<string, number>; nextEvent: number; vetoUsed: boolean; vetoed: number; kings: string[]; factions: Map<string, Stat>; log: string[]; }
 
 const meta = defineMeta({
   id: 'royaume', name: 'Le Royaume', icon: '👑', color: '#a855f7', genre: 'Gouvernance collective',
@@ -39,8 +39,20 @@ const meta = defineMeta({
 });
 
 const clampStat = (v: number) => Math.max(0, Math.min(10, v));
-function draw(s: S, rng: () => number) { s.laws = shuffle(rng, LAWS.map((_, i) => i)).slice(0, 3); s.votes = new Map(); s.vetoUsed = false; s.vetoed = -1; s.nextEvent = Math.floor(rng() * RANDOM.length); }
+function draw(s: S, rng: () => number) { s.laws = shuffle(rng, s.lawList.map((_, i) => i)).slice(0, 3); s.votes = new Map(); s.vetoUsed = false; s.vetoed = -1; s.nextEvent = Math.floor(rng() * RANDOM.length); }
 function apply(s: S, fx: Partial<Record<Stat, number>>) { for (const [k, v] of Object.entries(fx)) s.stats[k as Stat] = clampStat(s.stats[k as Stat] + (v as number)); }
+/** Lois personnalisées du streamer : « Nom | peuple+2, trésor-1 ». Les lignes invalides sont ignorées. */
+export function parseLaws(lines: string[] = []) {
+  const alias: Record<string, Stat> = { tresor: 'tresor', trésor: 'tresor', peuple: 'peuple', armee: 'armee', armée: 'armee', ordre: 'ordre' };
+  const out: { name: string; fx: Partial<Record<Stat, number>> }[] = [];
+  for (const l of lines) {
+    const [name, fxs = ''] = l.split('|').map((x) => x.trim()); if (!name) continue;
+    const fx: Partial<Record<Stat, number>> = {};
+    for (const m of fxs.matchAll(/([a-zéè]+)\s*([+-]\s*\d)/gi)) { const k = alias[m[1].toLowerCase()]; if (k) fx[k] = Math.max(-3, Math.min(3, parseInt(m[2].replace(/\s/g, '')))); }
+    if (Object.keys(fx).length) out.push({ name: name.slice(0, 60), fx });
+  }
+  return out;
+}
 const fxText = (fx: Partial<Record<Stat, number>>) => Object.entries(fx).map(([k, v]) => `${STATS[k as Stat]} ${(v as number) > 0 ? '+' : ''}${v}`).join(', ');
 
 const game: Game<S> = {
@@ -50,7 +62,9 @@ const game: Game<S> = {
     const factions = new Map<string, Stat>();
     const keys = Object.keys(STATS) as Stat[];
     ctx.participants.filter((p) => !kings.includes(p.id)).forEach((p, i) => factions.set(p.id, keys[(i + Math.floor(ctx.rng() * 4)) % 4]));
-    const s: S = { round: 1, rounds: ctx.settings.rounds, stats: { tresor: 5, peuple: 5, armee: 5, ordre: 5 }, phase: 'vote', phaseEnd: ctx.settings.voteTime * 1000, laws: [], votes: new Map(), nextEvent: 0, vetoUsed: false, vetoed: -1, kings, factions, log: [] };
+    const custom = parseLaws(ctx.content);
+    // lois perso du streamer : prioritaires, complétées par les lois de base pour garder 3 propositions variées
+    const s: S = { lawList: custom.length >= 6 ? custom : [...custom, ...LAWS], round: 1, rounds: ctx.settings.rounds, stats: { tresor: 5, peuple: 5, armee: 5, ordre: 5 }, phase: 'vote', phaseEnd: ctx.settings.voteTime * 1000, laws: [], votes: new Map(), nextEvent: 0, vetoUsed: false, vetoed: -1, kings, factions, log: [] };
     draw(s, ctx.rng); return s;
   },
   action(s, ctx, id, a) {
@@ -66,7 +80,7 @@ const game: Game<S> = {
       const order = [0, 1, 2].sort((a, b) => counts[b] - counts[a] || a - b);
       let chosen = order[0];
       if (s.vetoUsed) { s.vetoed = chosen; chosen = order[1]; s.stats.ordre = clampStat(s.stats.ordre - 1); }
-      const law = LAWS[s.laws[chosen]]; apply(s, law.fx);
+      const law = s.lawList[s.laws[chosen]]; apply(s, law.fx);
       const ev = RANDOM[s.nextEvent]; apply(s, ev.fx);
       s.log.unshift(`Saison ${s.round} : loi « ${law.name} » (${fxText(law.fx)})${s.vetoUsed ? ' après veto' : ''} — événement « ${ev.name} » (${fxText(ev.fx)}).`);
       s.phase = 'bilan'; s.phaseEnd = ctx.now + 6000;
@@ -87,7 +101,7 @@ const game: Game<S> = {
     const w: Widget[] = (Object.keys(STATS) as Stat[]).map((k) => ({ t: 'bar', label: `${STATS[k]} ${s.stats[k]}/10`, value: s.stats[k], max: 10, color: s.stats[k] <= 2 ? '#ef4444' : '#a855f7' }));
     const counts = [0, 0, 0]; for (const i of s.votes.values()) counts[i]++;
     const isCitizen = s.factions.has(v.id);
-    w.push({ t: 'cards', title: s.phase === 'vote' ? 'Lois proposées' : 'Saison terminée', items: s.laws.map((li, i) => ({ title: `${i + 1}. ${LAWS[li].name}`, text: `${fxText(LAWS[li].fx)} — ${counts[i]} voix`, tag: s.votes.get(v.id) === i ? 'ton vote' : undefined, action: isCitizen && s.phase === 'vote' ? { type: 'vote', i } : undefined })) });
+    w.push({ t: 'cards', title: s.phase === 'vote' ? 'Lois proposées' : 'Saison terminée', items: s.laws.map((li, i) => ({ title: `${i + 1}. ${s.lawList[li].name}`, text: `${fxText(s.lawList[li].fx)} — ${counts[i]} voix`, tag: s.votes.get(v.id) === i ? 'ton vote' : undefined, action: isCitizen && s.phase === 'vote' ? { type: 'vote', i } : undefined })) });
     if (v.kind === 'crowd' && s.phase === 'vote') w.push({ t: 'buttons', title: 'Vote de la foule', actions: [0, 1, 2].map((i) => ({ label: `Loi ${i + 1}`, action: { type: 'crowd', cmd: 'loi', args: [String(i + 1)] } })) });
     if (s.kings.includes(v.id)) {
       w.push(info([`Événement de la saison : ${RANDOM[s.nextEvent].name} (${fxText(RANDOM[s.nextEvent].fx)})`], 'Vision du Roi', 'secret'));

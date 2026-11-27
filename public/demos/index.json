@@ -1,0 +1,194 @@
+{
+ "arene": {
+  "file": "arene.mp4",
+  "poster": "arene.jpg",
+  "seconds": 29.2,
+  "speed": 1
+ },
+ "ascension": {
+  "file": "ascension.mp4",
+  "poster": "ascension.jpg",
+  "seconds": 27.2,
+  "speed": 1
+ },
+ "balmasque": {
+  "file": "balmasque.mp4",
+  "poster": "balmasque.jpg",
+  "seconds": 29.2,
+  "speed": 1
+ },
+ "billes": {
+  "file": "billes.mp4",
+  "poster": "billes.jpg",
+  "seconds": 15.0,
+  "speed": 1
+ },
+ "coffre": {
+  "file": "coffre.mp4",
+  "poster": "coffre.jpg",
+  "seconds": 15.0,
+  "speed": 2
+ },
+ "colonie": {
+  "file": "colonie.mp4",
+  "poster": "colonie.jpg",
+  "seconds": 17.4,
+  "speed": 5
+ },
+ "contagion": {
+  "file": "contagion.mp4",
+  "poster": "contagion.jpg",
+  "seconds": 23.8,
+  "speed": 1
+ },
+ "convoi": {
+  "file": "convoi.mp4",
+  "poster": "convoi.jpg",
+  "seconds": 12.0,
+  "speed": 5
+ },
+ "derniermot": {
+  "file": "derniermot.mp4",
+  "poster": "derniermot.jpg",
+  "seconds": 17.2,
+  "speed": 5
+ },
+ "donjon": {
+  "file": "donjon.mp4",
+  "poster": "donjon.jpg",
+  "seconds": 23.6,
+  "speed": 1
+ },
+ "effraction": {
+  "file": "effraction.mp4",
+  "poster": "effraction.jpg",
+  "seconds": 25.9,
+  "speed": 1
+ },
+ "encheres": {
+  "file": "encheres.mp4",
+  "poster": "encheres.jpg",
+  "seconds": 18.0,
+  "speed": 5
+ },
+ "expedition": {
+  "file": "expedition.mp4",
+  "poster": "expedition.jpg",
+  "seconds": 17.4,
+  "speed": 5
+ },
+ "fresque": {
+  "file": "fresque.mp4",
+  "poster": "fresque.jpg",
+  "seconds": 18.1,
+  "speed": 5
+ },
+ "guerre": {
+  "file": "guerre.mp4",
+  "poster": "guerre.jpg",
+  "seconds": 17.6,
+  "speed": 5
+ },
+ "labyrinthe": {
+  "file": "labyrinthe.mp4",
+  "poster": "labyrinthe.jpg",
+  "seconds": 17.6,
+  "speed": 5
+ },
+ "marche": {
+  "file": "marche.mp4",
+  "poster": "marche.jpg",
+  "seconds": 7.8,
+  "speed": 2
+ },
+ "menteur": {
+  "file": "menteur.mp4",
+  "poster": "menteur.jpg",
+  "seconds": 17.8,
+  "speed": 5
+ },
+ "mutinerie": {
+  "file": "mutinerie.mp4",
+  "poster": "mutinerie.jpg",
+  "seconds": 16.1,
+  "speed": 5
+ },
+ "oie": {
+  "file": "oie.mp4",
+  "poster": "oie.jpg",
+  "seconds": 10.9,
+  "speed": 5
+ },
+ "oracle": {
+  "file": "oracle.mp4",
+  "poster": "oracle.jpg",
+  "seconds": 17.3,
+  "speed": 5
+ },
+ "possession": {
+  "file": "possession.mp4",
+  "poster": "possession.jpg",
+  "seconds": 23.7,
+  "speed": 1
+ },
+ "proces": {
+  "file": "proces.mp4",
+  "poster": "proces.jpg",
+  "seconds": 12.2,
+  "speed": 2
+ },
+ "prophunt": {
+  "file": "prophunt.mp4",
+  "poster": "prophunt.jpg",
+  "seconds": 24.1,
+  "speed": 1
+ },
+ "quiz": {
+  "file": "quiz.mp4",
+  "poster": "quiz.jpg",
+  "seconds": 16.5,
+  "speed": 2
+ },
+ "radio": {
+  "file": "radio.mp4",
+  "poster": "radio.jpg",
+  "seconds": 18.4,
+  "speed": 5
+ },
+ "royaume": {
+  "file": "royaume.mp4",
+  "poster": "royaume.jpg",
+  "seconds": 9.8,
+  "speed": 5
+ },
+ "siege": {
+  "file": "siege.mp4",
+  "poster": "siege.jpg",
+  "seconds": 24.2,
+  "speed": 1
+ },
+ "sumo": {
+  "file": "sumo.mp4",
+  "poster": "sumo.jpg",
+  "seconds": 9.4,
+  "speed": 1
+ },
+ "synchro": {
+  "file": "synchro.mp4",
+  "poster": "synchro.jpg",
+  "seconds": 23.2,
+  "speed": 1
+ },
+ "tempete": {
+  "file": "tempete.mp4",
+  "poster": "tempete.jpg",
+  "seconds": 23.8,
+  "speed": 1
+ },
+ "traitre": {
+  "file": "traitre.mp4",
+  "poster": "traitre.jpg",
+  "seconds": 11.5,
+  "speed": 2
+ }
+}

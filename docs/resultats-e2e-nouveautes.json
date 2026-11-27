@@ -1,0 +1,117 @@
+[
+ {
+  "test": "tableau de bord : Twitch, annonces, Discord, contenu perso, widgets OBS",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "publicité absente quand AdSense n’est pas configuré",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "salle d’attente : liste des joueurs prêts avec niveaux et couronne du streamer",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "widget OBS « rejoindre » : QR code et code de la salle",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "compte à rebours visible chez les viewers et sur le widget",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "réaction d’un viewer : elle s’envole sur l’écran OBS",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "widget OBS « classement » : scores en direct",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "gestion : bouton de clip disponible pendant une partie avec arène",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "clip : vidéo WebM téléchargée",
+  "ok": true,
+  "detail": "67 Ko"
+ },
+ {
+  "test": "mode soirée : programme affiché, premier jeu lancé",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "bots : 4 bots difficiles ajoutés à la partie, signalés par 🤖",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "page « Mon personnage » : niveau, XP, succès, apparence",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "éléments verrouillés tant que le niveau n’est pas atteint",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "personnage enregistré",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "accessibilité : mode daltonien et texte agrandi appliqués",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "vidéo de démo : s’ouvre et se lit",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "bibliothèque : bouton démo sur chaque carte",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "32 vidéos de démo disponibles",
+  "ok": true,
+  "detail": "32"
+ },
+ {
+  "test": "pub activée : jamais sur l’écran de gestion",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "pub activée : bannière discrète en bas de l’écran viewer",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "pub activée : jamais sur l’écran OBS",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "tableau de bord : choix du format de pub par le streamer",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "aucune erreur JavaScript",
+  "ok": true,
+  "detail": ""
+ }
+]

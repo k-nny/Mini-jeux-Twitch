@@ -3,14 +3,23 @@ import { Store, type Profile } from './db.ts';
 import { Capacity } from './capacity.ts';
 import { Room, type Conn, type Hub, PERM_LABELS, ALL_PERMS } from './room.ts';
 import type { Game, Result } from './games/types.ts';
-import { TwitchChat } from './chat/twitch.ts';
+import { TwitchChat, type TwitchEvent, type TwitchBadge } from './chat/twitch.ts';
+import { TwitchApi, type TwitchAuth } from './chat/twitch-api.ts';
+import { Bandwidth } from './bandwidth.ts';
+import { ACHIEVEMENTS, CATALOG, levelOf, sanitizeLook, xpForLevel, MAX_LEVEL } from './progress.ts';
+import { DEFAULT_STREAMER_SETTINGS, type StreamerSettings } from './db.ts';
 import { YouTubeChat } from './chat/youtube.ts';
 import { allow, filterText } from './moderation.ts';
 
 export interface PlatformConfig {
   maxConnections: number; maxQueue: number; dbFile: string; voiceEnabled: boolean; twitchChat: boolean; youtubeApiKey: string;
   graceMs: number; stunServers: string[]; adminToken: string; roomIdleMs: number;
+  twitchClientId?: string; twitchClientSecret?: string; publicUrl?: string; frontUrl?: string; creatorTwitch?: string; bandwidthBudgetGb?: number; adsenseClient?: string; adsenseSlot?: string; adsenseH5?: boolean;
 }
+
+// XP offerte pour les soutiens Twitch (abonnement, abonnement offert, bits)
+export const SUPPORT_XP = { sub: 150, resub: 150, subgift: 75, bitsPer100: 50, raid: 0 };
+const CONTENT_GAMES = ['quiz', 'oracle', 'royaume'];
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -28,13 +37,21 @@ export class Platform implements Hub {
   voiceSent = new WeakMap<Conn, string>();
   timers: ReturnType<typeof setInterval>[] = [];
   persistence: () => 'local' | 'supabase' | 'degraded' = () => 'local';
+  twitchApi?: TwitchApi;
+  bandwidth: Bandwidth;
+  chatBadges = new Map<string, TwitchBadge[]>(); // "chaîne:login" -> badges vus dans le chat
+  fetcher: (url: string, init?: any) => Promise<any> = fetch as any;
+  private joinHintAt = new Map<string, number>();
 
   constructor(games: Game[], config: PlatformConfig) {
     this.config = config;
     this.games = new Map(games.map((g) => [g.meta.id, g]));
     this.store = new Store(config.dbFile);
     this.capacity = new Capacity(config.maxConnections, config.maxQueue);
-    if (config.twitchChat) this.twitch = new TwitchChat((l) => this.onTwitch(l.channel, l.user, l.display, l.text));
+    this.bandwidth = new Bandwidth(this.store, config.bandwidthBudgetGb ?? 0);
+    if (config.twitchChat) this.twitch = new TwitchChat((l) => this.onTwitch(l.channel, l.user, l.display, l.text, l.badges, l.emote), (e) => this.onTwitchEvent(e));
+    if (config.twitchClientId && config.twitchClientSecret && config.publicUrl) this.twitchApi = new TwitchApi(config.twitchClientId, config.twitchClientSecret, config.publicUrl);
+    this.timers.push(setInterval(() => { try { this.bandwidth.commit(); } catch (e) { console.error(e); } }, 15_000));
     this.timers.push(setInterval(() => this.housekeeping(), 30_000));
     if (config.voiceEnabled) this.timers.push(setInterval(() => this.voiceLoop(), 500));
   }
@@ -143,6 +160,66 @@ export class Platform implements Hub {
           for (const c of r.conns) if (c.memberId === to && c.role !== 'public') c.send({ t: 'rtc', from: conn.memberId, data: msg.data });
           return;
         }
+        // ---------- Progression du viewer ----------
+        case 'viewer.progress': {
+          if (!conn.token) return reply({ error: 'Session invalide.' });
+          return reply({ ok: this.progressOf(conn.token) });
+        }
+        case 'viewer.look': {
+          if (!conn.token) return reply({ error: 'Session invalide.' });
+          const v = this.store.viewer(conn.token);
+          const look = sanitizeLook(msg.look || {}, levelOf(v.xp), v.badges);
+          this.store.setLook(conn.token, look);
+          for (const r of this.rooms.values()) { const mem = r.members.get('v:' + conn.token); if (mem) { mem.look = look; r.markRoom(); } }
+          return reply({ ok: this.progressOf(conn.token) });
+        }
+        // ---------- Connexion Twitch (application gratuite) ----------
+        case 'twitch.begin': {
+          if (!this.twitchApi) return reply({ error: 'Connexion Twitch non configurée sur ce serveur (TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET, PUBLIC_URL).' });
+          const mode = msg.mode === 'streamer' ? 'streamer' : 'viewer';
+          if (mode === 'streamer' && !conn.profile) return reply({ error: 'Profil streamer requis.' });
+          if (mode === 'viewer' && !conn.token) return reply({ error: 'Session invalide.' });
+          const back = this.safeBack(String(msg.back || ''));
+          return reply({ ok: { url: this.twitchApi.begin(mode, mode === 'streamer' ? conn.profile!.id : conn.token!, back) } });
+        }
+        case 'twitch.unlink': {
+          if (msg.mode === 'streamer') { if (!conn.profile) return reply({ error: 'Profil requis.' }); this.store.setTwitchAuth(conn.profile.id, null); conn.profile = this.store.profileById(conn.profile.id)!; this.syncProfile(conn.profile); return reply({ ok: this.publicProfile(conn.profile, true) }); }
+          if (!conn.token) return reply({ error: 'Session invalide.' });
+          this.store.unlinkTwitch(conn.token); return reply({ ok: this.progressOf(conn.token) });
+        }
+        case 'twitch.test': {
+          if (!conn.profile) return reply({ error: 'Profil requis.' });
+          const auth = this.store.twitchAuth(conn.profile); if (!auth || !this.twitchApi) return reply({ error: 'Connecte d’abord ton compte Twitch.' });
+          this.twitchApi.sendChat(auth, this.saver(conn.profile.id), '✅ Brouhaha est bien connecté : les gagnants seront annoncés ici à chaque fin de partie.');
+          return reply({ ok: true });
+        }
+        case 'profile.settings': {
+          if (!conn.profile) return reply({ error: 'Profil requis.' });
+          if (msg.settings) {
+            const cur = this.store.streamerSettings(conn.profile); const x = msg.settings;
+            const next: StreamerSettings = { ...cur };
+            for (const k of ['announceStart', 'announceWinners', 'twitchEvents'] as const) if (k in x) next[k] = !!x[k];
+            if (['banner', 'endgame', 'none'].includes(x.ads)) next.ads = x.ads;
+            if ('discordWebhook' in x) {
+              const w = String(x.discordWebhook || '').trim();
+              if (w && !/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(w)) return reply({ error: 'Lien de webhook Discord invalide (il commence par https://discord.com/api/webhooks/…).' });
+              next.discordWebhook = w;
+            }
+            if (x.content && typeof x.content === 'object') {
+              next.content = { ...cur.content };
+              for (const g of CONTENT_GAMES) if (g in x.content) next.content[g] = (Array.isArray(x.content[g]) ? x.content[g] : String(x.content[g]).split('\n')).map((l: any) => filterText(String(l)).trim().slice(0, 200)).filter(Boolean).slice(0, 200);
+            }
+            this.store.setStreamerSettings(conn.profile.id, next);
+            conn.profile = this.store.profileById(conn.profile.id)!; this.syncProfile(conn.profile);
+          }
+          return reply({ ok: this.settingsView(conn.profile) });
+        }
+        case 'discord.test': {
+          if (!conn.profile) return reply({ error: 'Profil requis.' });
+          const st = this.store.streamerSettings(conn.profile); if (!st.discordWebhook) return reply({ error: 'Aucun webhook Discord enregistré.' });
+          this.discord(st.discordWebhook, '✅ Brouhaha est bien relié à ce salon : les parties et les gagnants seront annoncés ici.');
+          return reply({ ok: true });
+        }
         case 'admin.capacity': {
           if (!this.config.adminToken || msg.token !== this.config.adminToken) return reply({ error: 'Jeton admin invalide.' });
           this.capacity.setLimit(Number(msg.limit)); return reply({ ok: this.capacity.stats() });
@@ -158,10 +235,104 @@ export class Platform implements Hub {
   }
 
   publicProfile(p: Profile, withSecret: boolean) {
-    return { id: p.id, name: p.name, slug: p.slug, twitch: p.twitch, youtube: p.youtube, tutorialDone: !!p.tutorialDone, ...(withSecret ? { secret: p.secret, obsKey: p.obsKey } : {}), currentRoom: this.currentRoom.get(p.id) && this.rooms.has(this.currentRoom.get(p.id)!) ? this.currentRoom.get(p.id) : null };
+    const auth = this.store.twitchAuth(p);
+    return { id: p.id, name: p.name, slug: p.slug, twitch: p.twitch, youtube: p.youtube, tutorialDone: !!p.tutorialDone, ...(withSecret ? { secret: p.secret, obsKey: p.obsKey, twitchConnected: auth ? { login: auth.login, display: auth.display, canWrite: auth.scopes.includes('user:write:chat'), canCheck: auth.scopes.includes('channel:read:subscriptions') } : null, creator: this.isCreator(auth?.login) } : {}), currentRoom: this.currentRoom.get(p.id) && this.rooms.has(this.currentRoom.get(p.id)!) ? this.currentRoom.get(p.id) : null };
   }
   features() {
-    return { persistence: this.persistence(), voice: this.config.voiceEnabled, twitchChat: !!this.twitch, youtubeChat: !!this.config.youtubeApiKey, maxConnections: this.capacity.limit, permissions: ALL_PERMS.map((p) => ({ id: p, label: PERM_LABELS[p] })) };
+    return { persistence: this.persistence(), twitchConnect: !!this.twitchApi, ads: this.config.adsenseClient ? { client: this.config.adsenseClient, slot: this.config.adsenseSlot || '', h5: !!this.config.adsenseH5 } : null, bandwidth: this.bandwidth.stats(), voice: this.config.voiceEnabled, twitchChat: !!this.twitch, youtubeChat: !!this.config.youtubeApiKey, maxConnections: this.capacity.limit, permissions: ALL_PERMS.map((p) => ({ id: p, label: PERM_LABELS[p] })) };
+  }
+
+  // ---------- Progression, identités, annonces ----------
+  isCreator(login?: string) { return !!login && !!this.config.creatorTwitch && login.toLowerCase() === this.config.creatorTwitch.toLowerCase(); }
+  safeBack(back: string) {
+    const front = (this.config.frontUrl || '').replace(/\/+$/, '');
+    try { const u = new URL(back); if (front && u.origin === new URL(front).origin) return u.toString(); if (this.config.publicUrl && u.origin === new URL(this.config.publicUrl).origin) return u.toString(); } catch {}
+    return front ? front + '/parametres' : '/parametres';
+  }
+  saver(profileId: string) { return (a: TwitchAuth | null) => { this.store.setTwitchAuth(profileId, a); const p = this.store.profileById(profileId); if (p) this.syncProfile(p); }; }
+  syncProfile(p: Profile) { for (const r of this.rooms.values()) { if (r.host.id === p.id) r.host = p; const co = r.cohosts.get(p.id); if (co) co.profile = p; } }
+  settingsView(p: Profile) { const st = this.store.streamerSettings(p); return { ...st, discordWebhook: st.discordWebhook ? st.discordWebhook.replace(/\/[\w-]+$/, '/••••••') : '', hasDiscord: !!st.discordWebhook, contentGames: CONTENT_GAMES }; }
+  progressOf(token: string) {
+    const pr = this.store.progress(token);
+    const cat = Object.fromEntries(Object.entries(CATALOG).map(([k, items]) => [k, items.map((it) => ({ ...it, unlocked: it.badge ? pr.badges.includes(it.badge) : pr.level >= (it.lvl ?? 1) }))]));
+    const ach = ACHIEVEMENTS.map(({ test, ...a }) => ({ ...a, got: pr.badges.includes(a.id) }));
+    return { ...pr, catalog: cat, achievements: ach, maxLevel: MAX_LEVEL, nextLevels: [pr.level + 1, pr.level + 2].filter((l) => l <= MAX_LEVEL).map((l) => ({ level: l, xp: xpForLevel(l) })), creator: this.isCreator(pr.twitch), twitchConnect: !!this.twitchApi };
+  }
+  lookOf(memberId: string) {
+    if (memberId.startsWith('v:')) return this.store.viewer(memberId.slice(2)).look;
+    if (memberId.startsWith('tw:')) return this.store.viewer(memberId).look;
+    return undefined;
+  }
+  levelUp(_id: string, before: number, after: number) { const a = levelOf(before), b = levelOf(after); return b > a ? { from: a, to: b } : null; }
+  achievementLabel(id: string) { const a = ACHIEVEMENTS.find((x) => x.id === id); return a ? `${a.icon} ${a.label}` : id; }
+  adsMode(room: Room) { return this.config.adsenseClient ? this.store.streamerSettings(room.host).ads : 'none'; }
+  contentFor(room: Room) { if (!CONTENT_GAMES.includes(room.gameId)) return undefined; const c = this.store.streamerSettings(room.host).content[room.gameId]; return c?.length ? c : undefined; }
+  tokenOf(memberId: string) { return memberId.startsWith('v:') ? memberId.slice(2) : memberId.startsWith('tw:') ? memberId : ''; }
+  crowdXp(_room: Room, ids: string[]) { for (const id of ids) { const t = this.tokenOf(id); if (t) this.store.addXp(t, 5); } }
+  seriesPodium(room: Room, ids: string[]) {
+    for (const id of ids) { const t = this.tokenOf(id); if (!t) continue; for (const b of this.store.addPodium(t)) room.toastTo(id, `🏅 Succès débloqué : ${this.achievementLabel(b)}`); }
+  }
+  /** Identité d'un membre : niveau, apparence, compte Twitch lié, statut (abonné, VIP, modo), créateur. */
+  enrich(room: Room, memberId: string, token?: string, profile?: Profile) {
+    const mem = room.members.get(memberId); if (!mem) return;
+    if (memberId.startsWith('p:') && profile) {
+      const auth = this.store.twitchAuth(profile);
+      mem.badges = ['broadcaster']; mem.creator = this.isCreator(auth?.login); mem.twitchLogin = auth?.login;
+      return;
+    }
+    if (!token) return;
+    const v = this.store.viewer(token);
+    mem.look = v.look; mem.level = levelOf(v.xp);
+    mem.twitchLogin = v.twitchLogin || undefined;
+    mem.creator = this.isCreator(v.twitchLogin);
+    if (!v.twitchLogin) return;
+    const seen = new Set<string>();
+    for (const p of room.streamerProfiles()) for (const b of this.chatBadges.get(`${p.twitch}:${v.twitchLogin}`) ?? []) seen.add(b);
+    mem.badges = [...seen];
+    const auth = this.store.twitchAuth(room.host);
+    if (auth && this.twitchApi && v.twitchId) {
+      this.twitchApi.badgesOf(auth, this.saver(room.host.id), v.twitchId).then((b) => { mem.badges = [...new Set([...mem.badges, ...b])]; room.markRoom(); }).catch(() => {});
+    }
+  }
+  announce(room: Room, kind: 'start' | 'winners' | 'series' | 'raid' | 'support', text: string) {
+    const front = (this.config.frontUrl || '').replace(/\/+$/, '');
+    const link = front ? ` ${front}/salle/${room.code}` : '';
+    for (const p of room.streamerProfiles()) {
+      const st = this.store.streamerSettings(p);
+      const wanted = kind === 'start' || kind === 'raid' ? st.announceStart : st.announceWinners;
+      if (!wanted) continue;
+      const msg = kind === 'start' || kind === 'raid' ? text + link : text;
+      const auth = this.store.twitchAuth(p);
+      if (auth && this.twitchApi && auth.scopes.includes('user:write:chat')) this.twitchApi.sendChat(auth, this.saver(p.id), msg);
+      if (st.discordWebhook && kind !== 'raid' && kind !== 'support') this.discord(st.discordWebhook, msg);
+    }
+  }
+  discord(url: string, content: string) {
+    this.fetcher(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'Brouhaha', content: content.slice(0, 1900), allowed_mentions: { parse: [] } }) }).then((r: any) => { if (!r.ok) console.error('[discord] HTTP', r.status); }).catch((e: any) => console.error('[discord]', e.message));
+  }
+  chatJoinHint(room: Room, user: string) {
+    const k = room.code; if (Date.now() - (this.joinHintAt.get(k) ?? 0) < 20_000) return; this.joinHintAt.set(k, Date.now());
+    const front = (this.config.frontUrl || '').replace(/\/+$/, '');
+    const auth = this.store.twitchAuth(room.host);
+    if (auth && this.twitchApi && auth.scopes.includes('user:write:chat')) this.twitchApi.sendChat(auth, this.saver(room.host.id), `@${user} pour jouer, ouvre ${front ? `${front}/salle/${room.code}` : `le site avec le code ${room.code}`} et clique « Je veux jouer » 🎮`);
+  }
+  async twitchCallback(code: string, state: string): Promise<string> {
+    const api = this.twitchApi; if (!api) return '/';
+    const st = api.takeState(state); if (!st) return this.safeBack('') + '?twitch=expire';
+    const sep = st.back.includes('?') ? '&' : '?';
+    try {
+      const auth = await api.exchange(code);
+      if (st.mode === 'streamer') {
+        this.store.setTwitchAuth(st.who, auth);
+        const p = this.store.profileById(st.who);
+        if (p) { if (!p.twitch) this.store.updateProfile(p.id, { twitch: auth.login }); const np = this.store.profileById(p.id)!; this.syncProfile(np); for (const r of this.rooms.values()) if (r.streamerProfiles().some((x) => x.id === np.id)) this.enrich(r, 'p:' + np.id, undefined, np); }
+        this.refreshChats();
+      } else {
+        this.store.linkTwitch(st.who, auth.userId, auth.login);
+        for (const r of this.rooms.values()) if (r.members.has('v:' + st.who)) { this.enrich(r, 'v:' + st.who, st.who); r.markRoom(); }
+      }
+      return st.back + sep + 'twitch=ok';
+    } catch (e: any) { console.error('[twitch] connexion échouée :', e.message); return st.back + sep + 'twitch=erreur'; }
   }
 
   newCode() { let c = ''; do { c = Array.from(randomBytes(6), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join(''); } while (this.rooms.has(c)); return c; }
@@ -202,6 +373,7 @@ export class Platform implements Hub {
     const err = room.attach(conn, as, { name: msg.name, community: msg.community, modKey: msg.modKey });
     if (err) { conn.room = undefined; return { error: err }; }
     if (as === 'viewer' && conn.token && msg.name) this.store.setViewerName(conn.token, String(msg.name).slice(0, 20));
+    if (conn.memberId) { this.enrich(room, conn.memberId, conn.token, conn.profile); room.markRoom(); }
     const v = conn.token ? this.store.viewer(conn.token) : null;
     return { ok: { code: room.code, gameId: room.gameId, tutorialSeen: !!v?.seen[room.gameId] } };
   }
@@ -228,10 +400,11 @@ export class Platform implements Hub {
 
   recordMatch(room: Room, r: Result) {
     const m = room.match!;
-    this.store.recordMatch({
+    return this.store.recordMatch({
       room: room.code, game: room.gameId, host: room.host.slug, communities: room.communities(), label: r.label,
-      players: m.participants.map((p) => ({ key: p.id, name: p.name, community: p.community, score: r.scores[p.id] ?? 0, won: r.winners.includes(p.id), isStreamer: p.isStreamer })),
-    });
+      // les bots ne figurent ni dans les classements ni dans l'XP
+      players: m.participants.filter((p) => !p.id.startsWith('b:')).map((p) => ({ key: p.id, name: p.name, community: p.community, score: r.scores[p.id] ?? 0, won: r.winners.includes(p.id), isStreamer: p.isStreamer })),
+    }, this.games.size);
   }
 
   // ---------- Chats Twitch / YouTube ----------
@@ -251,10 +424,36 @@ export class Platform implements Hub {
       }
     }
   }
-  onTwitch(channel: string, user: string, display: string, text: string) {
+  onTwitch(channel: string, user: string, display: string, text: string, badges: TwitchBadge[] = [], emote?: string) {
+    this.chatBadges.set(`${channel}:${user}`, badges);
+    if (this.chatBadges.size > 20_000) this.chatBadges.delete(this.chatBadges.keys().next().value!);
     for (const r of this.rooms.values()) {
       const owner = r.streamerProfiles().find((p) => p.twitch === channel);
-      if (owner) r.onPlatformChat({ id: 'tw:' + user, name: display, community: owner.slug }, text);
+      if (!owner) continue;
+      r.onPlatformChat({ id: 'tw:' + user, name: display, community: owner.slug }, text);
+      const mem = r.members.get('tw:' + user);
+      if (mem) { mem.badges = badges; mem.creator = this.isCreator(user); }
+      for (const m of r.members.values()) if (m.twitchLogin === user && m.id.startsWith('v:')) { const before = m.badges.join(); m.badges = [...new Set([...m.badges, ...badges])]; if (m.badges.join() !== before) r.markRoom(); }
+      // réactions : un message composé uniquement d'une émote ou d'un émoji s'envole sur l'écran OBS
+      const t = text.trim();
+      if (emote) r.react(undefined, t.split(/\s+/)[0].slice(0, 25), `https://static-cdn.jtvnw.net/emoticons/v2/${emote}/default/dark/2.0`);
+      else if (/^\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*$/u.test(t)) r.react(undefined, t);
+    }
+  }
+  /** Abonnements, abonnements offerts, bits et raids lus dans le chat (sans compte développeur). */
+  onTwitchEvent(e: TwitchEvent) {
+    const xp = e.kind === 'bits' ? Math.min(500, Math.floor(e.count / 100 * SUPPORT_XP.bitsPer100)) : e.kind === 'subgift' ? SUPPORT_XP.subgift * Math.min(e.count, 20) : e.kind === 'raid' ? 0 : SUPPORT_XP[e.kind];
+    let credited = false;
+    for (const r of this.rooms.values()) {
+      const owner = r.streamerProfiles().find((p) => p.twitch === e.channel); if (!owner) continue;
+      if (!this.store.streamerSettings(r.host).twitchEvents) continue;
+      if (xp && e.user && !credited) { credited = true; for (const t of this.store.tokensForTwitch(e.user)) this.store.addXp(t, xp); }
+      for (const m of r.members.values()) if ((m.twitchLogin === e.user || m.id === 'tw:' + e.user) && e.user) {
+        if (e.kind === 'sub' || e.kind === 'resub') m.badges = [...new Set([...m.badges, 'subscriber'])];
+        const t = this.tokenOf(m.id); if (t) m.level = levelOf(this.store.viewer(t).xp);
+      }
+      r.onSupport(e, e.user ? xp : 0);
+      if (e.kind === 'raid') this.announce(r, 'raid', `🚀 Bienvenue aux ${e.count} raiders de ${e.display} ! On joue ensemble sur Brouhaha, rejoignez la partie :`);
     }
   }
   onYouTube(profileId: string, user: string, display: string, text: string) {

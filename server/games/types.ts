@@ -90,6 +90,7 @@ export interface Ctx {
   toast: (to: string | null, msg: string) => void; // to=null : tout le monde
   end: (r: Result) => void;
   crowdSize: () => number;
+  content?: string[]; // contenu personnalisé du streamer pour ce jeu (questions, mots, lois…)
 }
 
 // --- Widgets de vue (rendus génériquement par le client) ---
@@ -106,7 +107,7 @@ export type Widget =
   | { t: 'log'; title?: string; lines: string[] }
   | { t: 'cards'; title?: string; items: { title: string; text: string; action?: Action; disabled?: boolean; tag?: string }[] }
   | { t: 'rhythm'; bpm: number; start: number; now: number; pattern: string; beat: number; action: Action }
-  | { t: 'track'; cells: number; marks: { pos: number; label: string; c?: string; me?: boolean }[]; special?: { pos: number; c: string; label: string }[] };
+  | { t: 'track'; cells: number; marks: { pos: number; label: string; c?: string; me?: boolean; id?: string }[]; special?: { pos: number; c: string; label: string }[] };
 
 export interface Ent {
   id?: string;

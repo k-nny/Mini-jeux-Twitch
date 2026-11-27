@@ -15,7 +15,9 @@
     "test:e2e": "python3 tests/e2e.py",
     "docs": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/gen-docs.ts",
     "build:front": "node scripts/build-front.mjs",
-    "test:responsive": "python3 tests/e2e_responsive.py"
+    "test:responsive": "python3 tests/e2e_responsive.py",
+    "test:features": "python3 tests/e2e_features.py",
+    "demos": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/demos/frames.ts /tmp/brouhaha-demos && python3 scripts/demos/record.py /tmp/brouhaha-demos"
   },
   "dependencies": {
     "ws": "^8.18.0"

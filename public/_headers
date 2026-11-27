@@ -1,0 +1,6 @@
+/config.js
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/demos/*
+  Cache-Control: public, max-age=604800

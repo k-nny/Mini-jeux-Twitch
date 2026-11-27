@@ -16,6 +16,24 @@ L’offre gratuite de Supabase Realtime est limitée à 100 messages par seconde
 
 > Vérifié en novembre 2026. Ces offres changent souvent : relis leurs conditions avant de te lancer.
 
+## Capacité réelle avec cette configuration (Render gratuit)
+
+La plateforme accepte **50 connexions simultanées** (streamers, modérateurs, viewers et écrans OBS compris). C’est une limite fixée dans le code. Sur l’offre gratuite de Render, ce sont surtout le **processeur (0,1 cœur)** et le **trafic (5 Go par mois)** qui décident de ce qui est vraiment jouable.
+
+| Type de jeu | Joueurs fluides sur Render gratuit | Trafic estimé (compression activée) | Temps de jeu possible par mois |
+| --- | --- | --- | --- |
+| **Jeux par phases** (Procès, Quiz, Royaume, Oracle, Menteur, Enchères, Oie…) | **50** | ≈ 20 à 60 Mo par heure à 50 connexions | **des dizaines d’heures** |
+| **Temps réel léger** (Effraction, Siège, Tempête…) | ≈ 30 à 40 | ≈ 0,5 à 1,5 Go par heure à 30 joueurs | ≈ 3 à 8 heures |
+| **Temps réel lourd** (Arène .io, Billes, Contagion…) | ≈ 15 à 20 | ≈ 1 à 2 Go par heure à 20 joueurs | ≈ 2 à 4 heures |
+
+Ces chiffres viennent des mesures du projet : temps de calcul par image, taille des vues et compression mesurée de 2,5 à 7,6 fois. Ils sont **extrapolés** pour un processeur à 0,1 cœur, sans avoir été mesurés sur Render. Le compteur intégré (`BANDWIDTH_BUDGET_GB=4.5`) protège le compte :
+- à 80 % du budget, les jeux temps réel sont diffusés deux fois moins souvent ;
+- à 95 %, ils sont suspendus jusqu’au mois suivant, mais les jeux par phases restent disponibles.
+
+Le service n’est donc jamais coupé par Render, et il n’y a jamais de facture : sans carte bancaire enregistrée, Render suspend au lieu de facturer.
+
+**Pour jouer en temps réel à 50, gratuitement et sans limite de trafic :** fais tourner le serveur de jeu sur ton PC avec un tunnel Cloudflare (voir en bas de cette page), et garde le site sur Vercel. La seule limite est alors ta connexion internet : il faut compter environ 2 à 5 Mbit/s en envoi pour 50 joueurs en temps réel.
+
 ## Limites à connaître
 
 - **Render (gratuit)** : le serveur se met en veille après 15 minutes sans trafic, puis met environ une minute à se réveiller. Pendant ce temps, le site affiche « Démarrage du serveur de jeu » et se connecte tout seul ensuite. **Une partie en cours empêche la mise en veille.** Astuce : ouvre le site 2 minutes avant ton live. Render peut aussi redémarrer un service gratuit à tout moment. Les données sont en sécurité dans Supabase, mais une partie en cours serait perdue.
@@ -56,7 +74,31 @@ L’offre gratuite de Supabase Realtime est limitée à 100 messages par seconde
 3. **Deploy**. Le build échoue volontairement, avec un message clair, si `GAME_SERVER_URL` manque.
 4. Reviens dans Render et mets l’adresse Vercel dans `ALLOWED_ORIGINS`. Le serveur redémarre tout seul. Seul ton site (et l’adresse Render elle-même) peut alors se connecter au serveur de jeu.
 
-## Étape 4 : vérification
+## Étape 4 : application Twitch (facultatif, gratuit)
+
+Elle permet d’**écrire dans le chat** (annonces des parties et des gagnants), de **vérifier les abonnés, VIP et modérateurs**, et aux viewers de **lier leur compte Twitch** (badges, XP des abonnements et des bits). Sans elle, la lecture du chat (`!vote`, `!parie`, abonnements, bits, raids) fonctionne quand même.
+
+1. Va sur dev.twitch.tv/console (connexion avec ton compte Twitch ; Twitch demande d’activer la validation en deux étapes).
+2. **Register Your Application** :
+   - **Name** : par exemple Brouhaha ;
+   - **OAuth Redirect URLs** : `https://brouhaha-xxxx.onrender.com/auth/twitch/callback` (ton adresse Render) ;
+   - **Category** : Game Integration ;
+   - **Client Type** : Confidential.
+3. Ouvre l’application, puis copie le **Client ID** et génère un **Client Secret** (**New Secret**).
+4. Dans Render, ajoute ces variables :
+
+   | Variable | Valeur |
+   | --- | --- |
+   | `TWITCH_CLIENT_ID` | l’identifiant de l’application |
+   | `TWITCH_CLIENT_SECRET` | le secret (à ne jamais partager ni mettre dans Vercel) |
+   | `PUBLIC_URL` | l’adresse Render, sans `/` final |
+   | `CREATOR_TWITCH` | ton pseudo Twitch, pour ton badge 🛠️ Créateur |
+
+5. Sur le site : **Tableau de bord → Connecter mon compte Twitch**, puis **Envoyer un message de test**.
+
+Si ta base Supabase a été créée avant cette version, exécute aussi une fois `supabase/migrations/002_progression_twitch.sql` dans le **SQL Editor**. Sinon, `/api/status` affiche un message qui le rappelle.
+
+## Étape 5 : vérification
 
 - Ouvre l’adresse Vercel sur ton téléphone, ta tablette et ton PC.
 - Crée ton profil, puis copie ta **clé de profil** depuis **Paramètres** et garde-la en lieu sûr.
@@ -78,3 +120,16 @@ cloudflared tunnel --url http://localhost:3000    # adresse publique https://xxx
 ## Bande passante
 
 Mesures du projet à 50 connexions : de 2 à 6 Ko par vue et par joueur, au plus 15 fois par seconde dans les jeux temps réel, soit au pire environ 1 à 4 Mo/s pendant une partie. Les jeux par phases consomment beaucoup moins. Consulte les conditions de trafic de l’offre gratuite de Render.
+
+## Plus tard : monétiser avec de la publicité
+
+Le code est prêt mais **désactivé** : aucune publicité ne s’affiche tant que `ADSENSE_CLIENT` est vide.
+
+- **Hébergement du site :** l’offre gratuite de Vercel (Hobby) est réservée à un usage **personnel et non commercial**. Avec de la pub, il faut soit passer à Vercel Pro (payant), soit déplacer le site sur **Cloudflare Pages**, dont l’offre gratuite autorise l’usage commercial (à vérifier dans leurs conditions au moment de le faire). Sur Cloudflare Pages, la configuration est la même que sur Vercel : commande de build `node scripts/build-front.mjs`, dossier `dist`, variable `GAME_SERVER_URL`. Le fichier `public/_headers` est déjà fourni, et Cloudflare renvoie automatiquement `index.html` pour les adresses de l’application.
+- **Render gratuit** est décrit par Render comme une offre « pour les projets personnels et prototypes ».
+- **AdSense :**
+  1. Crée un compte et fais valider le site.
+  2. Renseigne `ADSENSE_CLIENT` (`ca-pub-…`) et `ADSENSE_SLOT` (bloc d’annonce de la bannière) dans Render.
+  3. Active le message RGPD « Confidentialité et messages » d’AdSense : c’est une plateforme de consentement certifiée par Google, gratuite, et obligatoire pour les visiteurs européens.
+- **Pub de fin de partie :** elle utilise le format « H5 Games Ads » d’AdSense, qui demande une **inscription séparée et l’accord de Google**. Mets `ADSENSE_H5=true` seulement après cet accord.
+- **Ce que choisit le streamer** (tableau de bord) : bannière discrète en bas de l’écran des viewers, pub en fin de partie, ou aucune pub. La publicité n’apparaît **jamais** sur l’écran OBS ni sur l’écran de jeu privé : rien n’est diffusé sur Twitch.

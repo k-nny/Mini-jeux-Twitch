@@ -13,7 +13,9 @@ create table if not exists public.profiles (
   twitch text default '',
   youtube text default '',
   createdat bigint,
-  tutorialdone integer default 0
+  tutorialdone integer default 0,
+  settings text default '{}',
+  twitchauth text default ''
 );
 
 create table if not exists public.viewers (
@@ -22,7 +24,12 @@ create table if not exists public.viewers (
   xp integer default 0,
   games integer default 0,
   wins integer default 0,
-  seen text default '{}'
+  seen text default '{}',
+  look text default '{}',
+  badges text default '[]',
+  stats text default '{}',
+  twitchid text default '',
+  twitchlogin text default ''
 );
 
 create table if not exists public.matches (
@@ -47,6 +54,11 @@ create table if not exists public.results (
   primary key (matchid, playerkey)
 );
 
+create table if not exists public.usage (
+  month text primary key,
+  bytes bigint default 0
+);
+
 create index if not exists idx_matches_game on public.matches (game);
 create index if not exists idx_results_community on public.results (community);
 
@@ -54,5 +66,8 @@ alter table public.profiles enable row level security;
 alter table public.viewers  enable row level security;
 alter table public.matches  enable row level security;
 alter table public.results  enable row level security;
+alter table public.usage    enable row level security;
 
-revoke all on public.profiles, public.viewers, public.matches, public.results from anon, authenticated;
+revoke all on public.profiles, public.viewers, public.matches, public.results, public.usage from anon, authenticated;
+
+-- Mise à jour d'une base créée avec une version précédente : voir supabase/migrations/.

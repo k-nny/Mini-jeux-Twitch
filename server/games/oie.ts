@@ -68,7 +68,7 @@ const game: Game<S> = {
   },
   view(s, ctx, v) {
     const special = [...Object.entries(SPECIAL).map(([k, x]) => ({ pos: Number(k), c: x.c, label: x.label })), ...GEESE.map((g) => ({ pos: g, c: '#facc15', label: '🪿' })), ...[...s.traps].map((t) => ({ pos: t, c: '#dc2626', label: '💥' })), ...[...s.bonus].map((b) => ({ pos: b, c: '#22c55e', label: '🌉' }))];
-    const w: Widget[] = [{ t: 'track', cells: END + 1, marks: [...s.pos].map(([id, p]) => ({ pos: p, label: nameOf(ctx, id), me: id === v.id, c: ctx.participants.find((q) => q.id === id)?.isStreamer ? '#f59e0b' : '#16a34a' })), special }];
+    const w: Widget[] = [{ t: 'track', cells: END + 1, marks: [...s.pos].map(([id, p]) => ({ id, pos: p, label: nameOf(ctx, id), me: id === v.id, c: ctx.participants.find((q) => q.id === id)?.isStreamer ? '#f59e0b' : '#16a34a' })), special }];
     if (s.pos.has(v.id)) {
       const sk = s.skip.get(v.id) ?? 0;
       w.push({ t: 'buttons', title: `Case ${s.pos.get(v.id)}${s.rolled.has(v.id) ? ` — tu as fait ${s.rolled.get(v.id)}` : ''}`, actions: [{ label: sk ? `Tu passes (${sk} tour(s))` : '🎲 Lancer les dés', action: { type: 'roll' }, disabled: s.rolled.has(v.id) || sk > 0, style: 'primary' }] });

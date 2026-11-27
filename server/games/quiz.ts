@@ -30,7 +30,7 @@ export const QUESTIONS: [string, string, string, string, string, number][] = [
   ['Qui était le premier homme sur la Lune ?', 'Buzz Aldrin', 'Neil Armstrong', 'Youri Gagarine', 'John Glenn', 1], ['Combien de pattes a une araignée ?', '6', '8', '10', '12', 1],
 ];
 
-interface S { order: number[]; qi: number; max: number; phase: 'question' | 'reveal'; phaseEnd: number; alive: Set<string>; answers: Map<string, number>; out: string[]; host: string[]; jokerUsed: boolean; crowd: Map<string, number>; crowdAns: Map<string, number>; lastInfo: string; }
+interface S { qs: [string, string, string, string, string, number][]; order: number[]; qi: number; max: number; phase: 'question' | 'reveal'; phaseEnd: number; alive: Set<string>; answers: Map<string, number>; out: string[]; host: string[]; jokerUsed: boolean; crowd: Map<string, number>; crowdAns: Map<string, number>; lastInfo: string; }
 
 const meta = defineMeta({
   id: 'quiz', name: 'Quiz Royale', icon: '❓', color: '#3b82f6', genre: 'Quiz éliminatoire',
@@ -51,12 +51,25 @@ const meta = defineMeta({
   tutorial: [{ icon: '❓', title: 'Réponds', text: 'Clique la bonne réponse avant la fin du chrono.' }, { icon: '💀', title: 'Élimination', text: 'Une erreur et tu sors (sauf si tout le monde se trompe).' }],
 });
 
+export function parseQuestions(lines: string[] = [], rng: () => number): [string, string, string, string, string, number][] {
+  const out: [string, string, string, string, string, number][] = [];
+  for (const l of lines) {
+    const parts = l.split('|').map((x) => x.trim()).filter(Boolean); if (parts.length < 5) continue;
+    const [q, good, ...bad] = parts; const answers = shuffle(rng, [good, ...bad.slice(0, 3)]);
+    out.push([q.slice(0, 160), ...answers.map((a) => a.slice(0, 60)), answers.indexOf(good)] as any);
+  }
+  return out;
+}
 const game: Game<S> = {
   meta,
   setup(ctx) {
     const host = ctx.settings.streamerPlays ? [] : streamers(ctx).map((p) => p.id);
     const alive = new Set(ctx.participants.filter((p) => !host.includes(p.id)).map((p) => p.id));
-    return { order: shuffle(ctx.rng, QUESTIONS.map((_, i) => i)), qi: 0, max: Math.min(ctx.settings.questions, QUESTIONS.length), phase: 'question', phaseEnd: ctx.settings.time * 1000, alive, answers: new Map(), out: [], host, jokerUsed: false, crowd: new Map(), crowdAns: new Map(), lastInfo: '' };
+    // questions perso du streamer (« Question | bonne réponse | fausse | fausse | fausse ») posées en premier
+    const custom = parseQuestions(ctx.content, ctx.rng);
+    const qs = custom.length ? [...custom, ...QUESTIONS] : QUESTIONS;
+    const order = custom.length ? [...shuffle(ctx.rng, custom.map((_, i) => i)), ...shuffle(ctx.rng, QUESTIONS.map((_, i) => i + custom.length))] : shuffle(ctx.rng, QUESTIONS.map((_, i) => i));
+    return { qs, order, qi: 0, max: Math.min(ctx.settings.questions, qs.length), phase: 'question', phaseEnd: ctx.settings.time * 1000, alive, answers: new Map(), out: [], host, jokerUsed: false, crowd: new Map(), crowdAns: new Map(), lastInfo: '' };
   },
   action(s, ctx, id, a) {
     if (a.type === 'answer' && s.phase === 'question' && s.alive.has(id) && a.i >= 0 && a.i < 4) s.answers.set(id, a.i);
@@ -65,7 +78,7 @@ const game: Game<S> = {
   chat(s, ctx, user, cmd) { const i = ['a', 'b', 'c', 'd'].indexOf(cmd); if (i >= 0 && s.phase === 'question') s.crowdAns.set(user.id, i); if (!s.crowd.has(user.id)) s.crowd.set(user.id, 0); (s as any).names = { ...((s as any).names ?? {}), [user.id]: user.name }; },
   tick(s, ctx) {
     if (ctx.now < s.phaseEnd) return;
-    const q = QUESTIONS[s.order[s.qi]];
+    const q = s.qs[s.order[s.qi]];
     if (s.phase === 'question') {
       const wrong = [...s.alive].filter((id) => s.answers.get(id) !== q[5]);
       const shield = !!(s as any).shield; (s as any).shield = false;
@@ -83,7 +96,7 @@ const game: Game<S> = {
     }
   },
   view(s, ctx, v) {
-    const q = QUESTIONS[s.order[s.qi]];
+    const q = s.qs[s.order[s.qi]];
     const reveal = s.phase === 'reveal';
     const me = s.answers.get(v.id);
     const w: Widget[] = [info([q[0]], `Question ${s.qi + 1}/${s.max}`)];
@@ -98,6 +111,6 @@ const game: Game<S> = {
   },
   event(s, ctx, id) { if (id === 'bouclier') (s as any).shield = true; if (id === 'eclair' && s.phase === 'question') s.phaseEnd = Math.min(s.phaseEnd, ctx.now + 3000); },
   leave(s, ctx, id) { s.alive.delete(id); },
-  secrets(s) { const q = QUESTIONS[s.order[s.qi]]; return s.phase === 'question' ? ['bonne réponse'] : []; },
+  secrets(s) { const q = s.qs[s.order[s.qi]]; return s.phase === 'question' ? ['bonne réponse'] : []; },
 };
 export default game;

@@ -219,7 +219,7 @@ describe('Foule, chat Twitch et YouTube', () => {
   });
   test('analyse des messages IRC Twitch', () => {
     const l = parseIrc('@badge-info=;display-name=Alice;user-id=1 :alice!alice@alice.tmi.twitch.tv PRIVMSG #monchan :!vote 3');
-    assert.deepEqual(l, { user: 'alice', channel: 'monchan', display: 'Alice', text: '!vote 3' });
+    assert.deepEqual(l, { user: 'alice', channel: 'monchan', display: 'Alice', text: '!vote 3', badges: [], bits: 0, emote: undefined });
     assert.equal(parseIrc(':tmi.twitch.tv 001 justinfan :Welcome'), null);
   });
   test('YouTube : lecture du chat avec une API simulée (aucun appel réseau)', async () => {
