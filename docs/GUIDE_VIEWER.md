@@ -21,3 +21,4 @@
 13. **Démos** : chaque jeu a une vidéo de démonstration (bouton « 🎬 démo »).
 14. **Confort** : dans les paramètres, mode daltonien, texte agrandi, animations réduites, sons et musique.
 15. **Vocal** (si le streamer l’a activé) : dans la salle, « Tester mon micro », puis « Activer mon micro ». Selon le jeu, tu entends les joueurs proches de toi, ton équipe, ou tout le monde. Éliminé, tu ne parles plus qu’aux autres éliminés. Un curseur règle le volume de chaque joueur. Mets un casque pour éviter l’écho. Le vocal n’est jamais diffusé sur le stream.
+16. **Naviguer sans perdre sa place** : tu peux aller sur une autre page du site (jeux, classements, Mon perso…) sans quitter la salle. Une pastille en bas de l’écran rappelle la salle et ton statut (« dans la file », « c’est à toi de jouer ! ») : clique « Revenir ». Le ✕ de la pastille quitte vraiment la salle.

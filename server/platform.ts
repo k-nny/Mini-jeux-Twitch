@@ -135,6 +135,13 @@ export class Platform implements Hub {
         }
         case 'join': return reply(this.join(conn, msg));
         case 'leave': conn.room?.detach(conn); conn.room = undefined; return reply({ ok: true });
+        case 'away': {
+          // le viewer consulte une autre page du site : il garde sa place (file d'attente, partie) sans recevoir le jeu
+          if (!conn.room) return reply({ ok: true });
+          conn.away = !!msg.on;
+          if (!conn.away) { conn.lastView = undefined; conn.bgSent = undefined; conn.room.sendRoom(conn); conn.room.sendView(conn); }
+          return reply({ ok: true });
+        }
         case 'invite.info': {
           const found = this.findInvite(String(msg.code)); if (!found) return reply({ error: 'Invitation introuvable.' });
           const { room, inv } = found;

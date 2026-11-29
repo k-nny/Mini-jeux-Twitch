@@ -2,7 +2,7 @@
 
 Environnement : Linux, Node.js 22.23, Chrome sans interface graphique piloté par Playwright.
 
-## `npm test` : 154 / 154 réussis, 0 échec
+## `npm test` : 176 / 176 réussis, 0 échec
 
 | Suite | Tests | Ce qui est vérifié |
 | --- | --- | --- |
@@ -74,6 +74,30 @@ Le détail est dans `docs/resultats-e2e-nouveautes.json` :
 - aucune erreur JavaScript.
 
 Les deux autres suites navigateur ont été relancées après ces ajouts : `npm run test:e2e` (32/32) et `npm run test:responsive` (32/32).
+
+## `npm run test:ux` : 10 / 10 vérifications réussies dans Chrome
+
+- chat : la saisie garde le focus et son texte pendant que d’autres messages arrivent ;
+- file d’attente : un viewer inscrit va sur une autre page, reste inscrit (le streamer le voit), revient par la pastille ;
+- Prop Hunt : le chasseur se déplace ;
+- dessin à 60 images par seconde ;
+- aucune erreur JavaScript.
+
+## Revue du gameplay des 32 jeux (novembre 2026)
+
+Chaque jeu a été joué jusqu’au bout de façon automatique : actions au hasard (3 et 8 joueurs), puis bots de niveau moyen (6 parties par jeu). Les 32 jeux se terminent sans erreur. Corrections faites :
+- Prop Hunt : le chasseur apparaissait dans un mur et ne pouvait pas bouger (corrigé) ; jeu refait (maison de 5 pièces, 6 objets, sprint, « Narguer », cercle de vision visible des objets).
+- Tous les jeux en arène : un joueur coincé dans un mur peut désormais en sortir.
+- Arène .io : la nourriture n’apparaît que dans la zone et disparaît quand la zone la quitte.
+- Le Coffre : 10 joueurs qui se trompent vidaient le chrono en quelques secondes ; la pénalité est maintenant limitée à une toutes les 5 s, et l’indice du Gardien à un toutes les 15 s.
+- Marché Noir : le bouton « Clôturer » pouvait tout arrêter dès la première seconde ; il n’est actif qu’une fois toutes les propositions résolues.
+- Maître du Donjon : avec beaucoup de Bourreaux, le streamer mourait en 10 s ; mana équilibrée selon la taille des camps et 0,7 s d’invulnérabilité après un coup.
+- Contagion : les infectés (hors patient zéro) sont un peu plus lents que les sains.
+- Billes du Destin : 8 s sur la ligne de départ pour que le chat ajoute ses billes, puis départ groupé et course plus lente.
+- Oracle et Enchères : plus de « victoire » de tout le monde quand personne n’a rien fait.
+- Le Royaume : jauges de départ à 6 au lieu de 5.
+
+Ce que cette revue ne remplace pas : l’équilibrage fin avec de vrais joueurs (les bots jouent aussi le rôle du streamer, sans stratégie).
 
 ## Non testé automatiquement (honnêteté)
 

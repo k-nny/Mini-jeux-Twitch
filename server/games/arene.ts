@@ -3,7 +3,7 @@ import { defineMeta, dist, readInput, secondsLeft, nameOf, durationSetting, clam
 
 const W = 1400, H = 1400;
 interface Blob { id: string; x: number; y: number; mass: number; dx: number; dy: number; alive: boolean; dashUntil: number; dashCd: number; eaten: number; }
-interface S { blobs: Map<string, Blob>; pellets: { x: number; y: number }[]; endAt: number; zone: number; order: string[]; }
+interface S { blobs: Map<string, Blob>; pellets: { x: number; y: number; k?: number }[]; endAt: number; zone: number; order: string[]; }
 const R = (m: number) => Math.sqrt(m) * 4;
 
 const meta = defineMeta({
@@ -24,7 +24,20 @@ const meta = defineMeta({
   tutorial: [{ icon: '🟢', title: 'Mange', text: 'Passe sur les petites boules pour grossir.' }, { icon: '⚠️', title: 'Évite les gros', text: 'Une cellule 15 % plus grosse peut te manger.' }, { icon: '⭕', title: 'Reste dans la zone', text: 'Hors du cercle, tu fonds.' }],
 });
 
-function spawnPellets(s: S, rng: () => number, n: number) { for (let i = 0; i < n; i++) s.pellets.push({ x: rng() * W, y: rng() * H }); }
+// La nourriture n'apparaît que DANS la zone (disque centré, réparti uniformément) et dans la carte.
+const PELLET_COLORS = ['#86efac', '#fde047', '#f472b6', '#67e8f9', '#c4b5fd', '#fdba74'];
+let pelletSeq = 0;
+function spawnPellets(s: S, rng: () => number, n: number) {
+  const R0 = Math.max(40, s.zone * 0.94);
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 12; k++) {
+      const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * R0;
+      const x = W / 2 + Math.cos(a) * d, y = H / 2 + Math.sin(a) * d;
+      if (x < 10 || x > W - 10 || y < 10 || y > H - 10) continue;
+      s.pellets.push({ x, y, k: pelletSeq++ % PELLET_COLORS.length }); break;
+    }
+  }
+}
 
 const game: Game<S> = {
   meta,
@@ -54,7 +67,10 @@ const game: Game<S> = {
       if (a === b || !a.alive || !b.alive) continue;
       if (a.mass > b.mass * 1.15 && dist(a, b) < R(a.mass) - R(b.mass) * 0.4) { a.mass += b.mass * 0.8; a.eaten++; b.alive = false; s.order.unshift(b.id); ctx.toast(b.id, `Tu as été mangé par ${nameOf(ctx, a.id)} !`); ctx.log(`${nameOf(ctx, a.id)} mange ${nameOf(ctx, b.id)}`); }
     }
-    if (s.pellets.length < 200) spawnPellets(s, ctx.rng, 8);
+    // la zone rétrécit : la nourriture restée dehors disparaît (pas de points hors zone)
+    s.pellets = s.pellets.filter((p) => dist(p, c) <= s.zone);
+    const target = Math.max(30, Math.round(200 * Math.min(1, (s.zone * s.zone * Math.PI) / (W * H))));
+    if (s.pellets.length < target) spawnPellets(s, ctx.rng, Math.min(8, target - s.pellets.length));
     const left = [...s.blobs.values()].filter((b) => b.alive);
     const scores = Object.fromEntries([...s.blobs.values()].map((b) => [b.id, Math.round(b.mass) * (b.alive ? 1 : 0.5) + b.eaten * 20]));
     if (left.length <= 1 && s.blobs.size > 1) return ctx.end({ winners: left.map((b) => b.id), scores, label: left[0] ? `${nameOf(ctx, left[0].id)} est le dernier survivant !` : 'Plus personne…' });
@@ -65,12 +81,12 @@ const game: Game<S> = {
     const cam = me && me.alive ? { x: me.x, y: me.y, zoom: Math.max(0.9, 2.2 - R(me.mass) / 60) } : undefined;
     const near = (p: { x: number; y: number }) => !cam || Math.abs(p.x - cam.x) < 700 && Math.abs(p.y - cam.y) < 500;
     const ents: Ent[] = [];
-    for (const p of s.pellets) if (near(p)) ents.push({ x: p.x, y: p.y, r: 4, c: '#86efac' });
-    for (const b of s.blobs.values()) if (b.alive && near(b)) { const pp = ctx.participants.find((x) => x.id === b.id); ents.push({ id: b.id, x: b.x, y: b.y, r: R(b.mass), c: pp?.isStreamer ? '#f59e0b' : '#22c55e', label: `${nameOf(ctx, b.id)} ${Math.round(b.mass)}`, me: b.id === v.id }); }
+    for (const p of s.pellets) if (near(p)) ents.push({ x: p.x, y: p.y, r: 5, c: PELLET_COLORS[p.k ?? 0], sprite: 'pellet' });
+    for (const b of s.blobs.values()) if (b.alive && near(b)) { const pp = ctx.participants.find((x) => x.id === b.id); ents.push({ id: b.id, x: b.x, y: b.y, r: R(b.mass), c: pp?.isStreamer ? '#f59e0b' : '#22c55e', sprite: pp?.isStreamer ? 'hero' : undefined, label: `${nameOf(ctx, b.id)} ${Math.round(b.mass)}`, me: b.id === v.id }); }
     const top = [...s.blobs.values()].sort((a, b) => Number(b.alive) - Number(a.alive) || b.mass - a.mass).slice(0, 10).map((b) => ({ name: nameOf(ctx, b.id), value: b.alive ? Math.round(b.mass) : '☠', me: b.id === v.id, dim: !b.alive }));
     return {
       phase: 'jeu', title: me ? (me.alive ? `Masse ${Math.round(me.mass)}` : 'Éliminé — tu regardes la fin') : 'Arène .io', timer: secondsLeft(s.endAt, ctx.now),
-      widgets: [{ t: 'arena', w: W, h: H, ents, zones: [{ x: W / 2, y: H / 2, w: s.zone, h: s.zone, c: '#22c55e18', circle: true }], cam, move: !!me?.alive, bg: '#0f1a14', keys: me?.alive ? [{ key: 'Space', label: 'Accélérer', action: { type: 'dash' } }] : [] }, { t: 'scores', title: 'Classement', rows: top }],
+      widgets: [{ t: 'arena', w: W, h: H, ents, zones: [{ x: W / 2, y: H / 2, w: s.zone, h: s.zone, c: '#22c55e14', circle: true }], cam, move: !!me?.alive, bg: '#0a120d', theme: 'lab', keys: me?.alive ? [{ key: 'Space', label: 'Accélérer', action: { type: 'dash' } }] : [] }, { t: 'scores', title: 'Classement', rows: top }],
     };
   },
   event(s, ctx, id) { if (id === 'festin') spawnPellets(s, ctx.rng, 80); if (id === 'retrecir') s.zone *= 0.85; },

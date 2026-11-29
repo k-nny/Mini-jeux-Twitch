@@ -1,6 +1,6 @@
 // Pages de salle : viewer, écran de jeu privé du streamer (interface 2), gestion/modération (interface 1), écran public OBS (interface 3).
-import { h, esc, toast, errToast, copyField, setTitle, commColor, modal, loadScript, fxCss } from './ui.js';
-import { on, request, send, session, whenReady, join, leave, clock } from './net.js';
+import { h, esc, toast, errToast, copyField, setTitle, commColor, modal, loadScript, fxCss, keepFocus } from './ui.js';
+import { on, request, send, session, whenReady, join, leave, goAway, clock } from './net.js';
 import { createGameView } from './render.js';
 import { showTutorial, tutorialSeen } from './tutorial.js';
 import { Voice, levelMeter } from './voice.js';
@@ -57,19 +57,51 @@ function roomHead(room, mode) {
     h('div', { style: 'flex:1' }), links);
 }
 
-function chatPanel(room, state) {
-  const g = gameById(room.gameId);
-  const msgs = h('div', { class: 'msgs' });
-  for (const m of room.chat) msgs.append(h('div', { class: 'msg ' + (m.scope === 'system' ? 'system' : m.scope === 'team' ? 'team' : '') }, m.scope === 'system' ? m.text : [h('b', { class: m.icons?.includes('🛠️') ? 'creator-name' : '', style: m.icons?.includes('🛠️') ? '' : `color:${commColor(m.community, room.communities)}` }, nameTag(m.icons, m.name)), ' ', m.quick ? h('i', {}, m.text) : m.text]));
-  const inp = h('input', { placeholder: room.me.mutedText ? 'Tu es en sourdine' : room.me.playing && g.realtime ? 'Écrire (parlé dans le jeu pour certains jeux)…' : 'Écrire un message…', maxlength: 200, disabled: room.me.mutedText, value: state.draft || '' });
+// Chat de la salle : construit une seule fois puis mis à jour sur place, pour ne jamais faire perdre
+// la saisie (focus, texte, curseur) ni la position de lecture quand un message arrive.
+function msgEl(m, room) {
+  if (m.scope === 'system') return h('div', { class: 'msg system' }, m.text);
+  const creator = m.icons?.includes('🛠️');
+  return h('div', { class: 'msg ' + (m.scope === 'team' ? 'team' : '') }, h('b', { class: creator ? 'creator-name' : '', style: creator ? '' : `color:${commColor(m.community, room.communities)}` }, nameTag(m.icons, m.name)), ' ', m.quick ? h('i', {}, m.text) : m.text);
+}
+function createChat(state) {
+  const msgs = h('div', { class: 'msgs', 'aria-live': 'polite' });
+  const inp = h('input', { maxlength: 200, 'aria-label': 'Message pour le chat de la salle' });
   inp.oninput = () => (state.draft = inp.value);
-  const team = h('input', { type: 'checkbox', checked: !!state.team, onchange: (e) => (state.team = e.target.checked) });
-  const form = h('form', { onsubmit: (e) => { e.preventDefault(); if (!inp.value.trim()) return; request('chat', { text: inp.value, scope: state.team ? 'team' : 'all' }).catch(errToast); inp.value = ''; state.draft = ''; } }, inp, h('button', { class: 'btn primary', type: 'submit' }, '➤'));
-  const quick = h('div', { class: 'quick' }, g.quickMessages.map((q, i) => h('button', { class: 'btn small ghost', onclick: () => request('chat', { quick: i }).catch(errToast) }, q)));
-  const reacts = room.me.memberId && room.roomSettings.reactions ? h('div', { class: 'reacts' }, REACTIONS.map((e) => h('button', { class: 'btn small ghost', title: 'Réaction (affichée sur le stream)', onclick: () => send({ t: 'react', e }) }, e))) : null;
-  const card = h('div', { class: 'card chat' }, h('div', { class: 'row spread' }, h('h3', { style: 'margin:0' }, '💬 Chat de la salle'), room.me.playing ? h('label', { class: 'check small' }, team, 'Équipe') : null), msgs, form, room.me.memberId ? quick : null, reacts);
-  setTimeout(() => (msgs.scrollTop = msgs.scrollHeight), 0);
-  return card;
+  const team = h('input', { type: 'checkbox', onchange: (e) => (state.team = e.target.checked) });
+  const teamLbl = h('label', { class: 'check small' }, team, 'Équipe');
+  const form = h('form', { onsubmit: (e) => { e.preventDefault(); if (!inp.value.trim()) return; request('chat', { text: inp.value, scope: state.team ? 'team' : 'all' }).catch(errToast); inp.value = ''; state.draft = ''; inp.focus(); } }, inp, h('button', { class: 'btn primary', type: 'submit', 'aria-label': 'Envoyer' }, '➤'));
+  const quick = h('div', { class: 'quick' }); const reacts = h('div', { class: 'reacts' });
+  const el = h('div', { class: 'card chat' }, h('div', { class: 'row spread' }, h('h3', { style: 'margin:0' }, '💬 Chat de la salle'), teamLbl), msgs, form, quick, reacts);
+  let sigQuick = '', sigReacts = '', shown = [], fresh = true;
+  return {
+    el,
+    update(room) {
+      const g = gameById(room.gameId);
+      // messages : on n'ajoute que les nouveaux (le serveur garde les derniers)
+      const atBottom = fresh || msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
+      const key = (m) => `${m.id ?? ''}|${m.at ?? ''}|${m.text}`;
+      const keys = room.chat.map(key);
+      let common = 0; // plus long recouvrement entre la fin affichée et le début reçu
+      for (let k = Math.min(shown.length, keys.length); k > 0; k--) { let ok = true; for (let i = 0; i < k; i++) if (shown[shown.length - k + i] !== keys[i]) { ok = false; break; } if (ok) { common = k; break; } }
+      if (!common && shown.length) msgs.innerHTML = '';
+      else for (let i = 0; i < shown.length - common; i++) msgs.firstChild?.remove();
+      for (const m of room.chat.slice(common)) msgs.append(msgEl(m, room));
+      shown = keys;
+      if (atBottom) requestAnimationFrame(() => (msgs.scrollTop = msgs.scrollHeight));
+      fresh = false;
+      // saisie : jamais recréée
+      const ph = room.me.mutedText ? 'Tu es en sourdine' : room.me.playing && g.realtime ? 'Écrire (parlé dans le jeu pour certains jeux)…' : 'Écrire un message…';
+      if (inp.placeholder !== ph) inp.placeholder = ph;
+      inp.disabled = !!room.me.mutedText;
+      if (document.activeElement !== inp && inp.value !== (state.draft || '')) inp.value = state.draft || '';
+      teamLbl.style.display = room.me.playing ? '' : 'none'; team.checked = !!state.team;
+      const sq = room.me.memberId ? g.id : '';
+      if (sq !== sigQuick) { sigQuick = sq; quick.replaceChildren(...(sq ? g.quickMessages.map((q, i) => h('button', { class: 'btn small ghost', type: 'button', onclick: () => request('chat', { quick: i }).catch(errToast) }, q)) : [])); }
+      const sr = room.me.memberId && room.roomSettings.reactions ? '1' : '';
+      if (sr !== sigReacts) { sigReacts = sr; reacts.replaceChildren(...(sr ? REACTIONS.map((e) => h('button', { class: 'btn small ghost', type: 'button', title: 'Réaction (affichée sur le stream)', onclick: () => send({ t: 'react', e }) }, e)) : [])); }
+    },
+  };
 }
 
 function crowdPanel(room) {
@@ -155,6 +187,10 @@ export async function roomPage(app, code, mode, q) {
   const state = { room: null, view: null, team: false, draft: '', voice: null, tutoShown: false };
   const offs = [];
   const head = h('div'); const main = h('div', { class: 'gview-host' }); const side = h('div', { class: 'side' });
+  // la colonne latérale a des emplacements fixes : le chat (et l'aperçu public) ne sont jamais retirés du DOM
+  const sideTop = h('div', { style: 'display:contents' }); const sideChat = h('div', { style: 'display:contents' }); const sideBottom = h('div', { style: 'display:contents' });
+  side.append(sideTop, sideChat, sideBottom);
+  const chat = createChat(state); sideChat.append(chat.el);
   const layout = h('div', { class: 'room-layout' }, h('div', { class: 'grid' }, main), side);
   let gv = null; let gvGame = '';
   const mountGame = () => { if (!state.room) return; if (gvGame !== state.room.gameId || !gv) { gv?.destroy(); main.innerHTML = ''; gv = createGameView(main, { send: gameAction, crowd: crowdAct, onTick: () => play('tick') }); gvGame = state.room.gameId; if (state.view) gv.update(state.view); } };
@@ -195,14 +231,13 @@ export async function roomPage(app, code, mode, q) {
     const bn = bannerEl(room); if (bn) head.append(bn);
     if (mode === 'viewer') syncBanner(room.ads); else removeBanner();
     if (room.paused) head.append(h('div', { class: 'notice warn', style: 'margin-bottom:12px' }, `⏸ ${room.pausedReason || 'Partie en pause.'}`));
-    side.innerHTML = '';
-    if (mode === 'manage') { manageUI.render(room); side.append(publicPreview(state), chatPanel(room, state)); return; }
-    if (room.series) side.append(seriesCard(room));
-    if (mode === 'viewer' && !room.me.playing) side.append(crowdPanel(room));
-    side.append(chatPanel(room, state), voicePanel(room, state, renderRoom));
+    chat.update(room);
+    if (mode === 'manage') { manageUI.render(room); if (!state.preview) sideTop.append(publicPreview(state)); return; }
+    keepFocus(sideTop, () => sideTop.replaceChildren(...[room.series ? seriesCard(room) : null, mode === 'viewer' && !room.me.playing ? crowdPanel(room) : null].filter(Boolean)));
+    keepFocus(sideBottom, () => sideBottom.replaceChildren(voicePanel(room, state, renderRoom)));
     // zone principale
     main.querySelectorAll('.lobby-extra').forEach((x) => x.remove());
-    if (room.status === 'lobby') { gv?.destroy(); gv = null; main.innerHTML = ''; main.append(mode === 'streamer' ? streamerLobby(room) : lobbyPanel(room)); }
+    if (room.status === 'lobby') { gv?.destroy(); gv = null; keepFocus(main, () => main.replaceChildren(mode === 'streamer' ? streamerLobby(room) : lobbyPanel(room))); }
     else {
       if (!gv) { main.innerHTML = ''; mountGame(); }
       if (room.status === 'ended') { const rc = resultCard(room); if (rc) { rc.classList.add('lobby-extra'); main.prepend(rc); } }
@@ -229,7 +264,7 @@ export async function roomPage(app, code, mode, q) {
   offs.push(on('kicked', (m) => { leave(); app.innerHTML = ''; app.append(h('div', { class: 'card', style: 'max-width:520px;margin:40px auto' }, h('h2', {}, 'Déconnecté de la salle'), h('p', { class: 'muted' }, m.reason), h('a', { class: 'btn', href: '/', 'data-link': true }, 'Accueil'))); }));
   offs.push(on('joinError', (e) => toast('Reconnexion à la salle impossible : ' + e.message, true)));
   offs.push(on('state', (s) => { document.querySelector('.conn-lost')?.remove(); if (s !== 'open') document.body.append(h('div', { class: 'notice warn conn-lost' }, '⚡ Connexion perdue, reconnexion…')); }));
-  return () => { offs.forEach((f) => f()); state.voice?.destroy(); gv?.destroy(); state.preview?.destroy(); leave(); removeBanner(); document.querySelector('.conn-lost')?.remove(); };
+  return () => { offs.forEach((f) => f()); state.voice?.destroy(); gv?.destroy(); state.preview?.destroy(); goAway(); removeBanner(); document.querySelector('.conn-lost')?.remove(); };
 }
 
 function streamerLobby(room) {

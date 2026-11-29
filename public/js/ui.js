@@ -88,3 +88,20 @@ export function loadScript(src) {
   if (!scripts.has(src)) scripts.set(src, new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = () => { scripts.delete(src); rej(new Error('Chargement impossible : ' + src)); }; document.head.append(s); }));
   return scripts.get(src);
 }
+
+/** Re-rend un bloc sans faire perdre la saisie en cours : retrouve le champ actif (même type, même
+ * nom/placeholder/libellé, même rang), lui rend son texte, son curseur et le focus. */
+export function keepFocus(container, render) {
+  const a = document.activeElement;
+  const inside = a && container.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  if (!inside) return render();
+  const sig = (el) => `${el.tagName}|${el.type || ''}|${el.name || ''}|${el.placeholder || ''}|${el.getAttribute('aria-label') || ''}`;
+  const mine = sig(a); const rank = [...container.querySelectorAll('input,textarea,select')].filter((el) => sig(el) === mine).indexOf(a);
+  const value = a.value; let sel = null; try { sel = [a.selectionStart, a.selectionEnd]; } catch {}
+  render();
+  const b = [...container.querySelectorAll('input,textarea,select')].filter((el) => sig(el) === mine)[rank];
+  if (!b) return;
+  if (b.type !== 'checkbox' && b.type !== 'radio' && b.value !== value) { b.value = value; b.dispatchEvent(new Event('input', { bubbles: true })); }
+  b.focus({ preventScroll: true });
+  try { if (sel && sel[0] != null) b.setSelectionRange(sel[0], sel[1]); } catch {}
+}

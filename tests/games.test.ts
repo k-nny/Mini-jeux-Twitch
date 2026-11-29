@@ -101,7 +101,7 @@ describe('Mécaniques essentielles', () => {
     npc.x = 300; npc.y = 300; pl.x = 700; pl.y = 500;
     h.act(h.streamer, { type: 'click', x: 300, y: 300 }); assert.equal(s.shots, 2); assert.equal(npc.alive, false);
     h.act(h.streamer, { type: 'click', x: 700, y: 500 }); assert.equal(pl.alive, false);
-    const v: any = h.view('streamer', h.streamer).widgets[0]; assert.ok(v.ents.every((e: any) => !e.id && e.c === '#f9a8d4'), 'joueurs indiscernables pour le chasseur');
+    const v: any = h.view('streamer', h.streamer).widgets[0]; const guests = v.ents.filter((e: any) => e.sprite === 'guest'); assert.ok(guests.length > 2 && guests.every((e: any) => /^g\d+$/.test(e.id) && e.c === '#f9a8d4' && !e.label), 'joueurs indiscernables pour le chasseur (identifiants anonymes)');
   });
   test('fresque : on peint seulement sa moitié, la majorité exclut', () => {
     const h = sim('fresque', { n: 7 }); const s: any = h.s; const left = [...s.teams].filter(([, t]: any) => t === 0).map(([id]: any) => id);
@@ -257,5 +257,42 @@ describe('Mécaniques essentielles', () => {
     const v2 = JSON.stringify(h.view('player', 'v:2')); assert.ok(!v2.includes('mon chiffre est 4'));
     s.freq.set('v:2', 1); assert.ok(JSON.stringify(h.view('player', 'v:2')).includes('mon chiffre est 4'));
     const loyal = [...s.freq.keys()].find((x: string) => !s.traitors.has(x)); h.act(loyal, { type: 'submit', text: s.code }); assert.ok(h.result!.winners.includes(loyal));
+  });
+});
+
+describe('Revue du gameplay (novembre 2026)', () => {
+  test('tous les joueurs des jeux en arène peuvent se déplacer depuis leur point de départ', () => {
+    for (const id of ['prophunt', 'arene', 'sumo', 'contagion', 'effraction', 'ascension']) {
+      const x = sim(id, { n: 5 });
+      for (const pid of x.ids) {
+        const v0: any = x.view(pid === x.streamer ? 'streamer' : 'player', pid).widgets.find((w: any) => w.t === 'arena');
+        if (!v0?.move) continue;
+        const pos = () => { const a: any = x.view(pid === x.streamer ? 'streamer' : 'player', pid).widgets.find((w: any) => w.t === 'arena'); const e = a.ents.find((e: any) => e.me); return e ? `${Math.round(e.x)},${Math.round(e.y)}` : ''; };
+        const p0 = pos(); let moved = false;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { x.act(pid, { type: 'input', dx, dy }); x.tick(300); if (pos() !== p0) moved = true; }
+        x.act(pid, { type: 'input', dx: 0, dy: 0 });
+        assert.ok(moved || !p0, `${id} : ${pid} ne bouge pas depuis ${p0}`);
+      }
+    }
+  });
+  test('Arène : jamais de nourriture hors de la zone', () => {
+    const x = sim('arene', { n: 4 }); const s: any = x.s;
+    for (let t = 0; t < 170_000 && !x.result; t += 2000) { x.tick(2000); for (const p of s.pellets) assert.ok(Math.hypot(p.x - 700, p.y - 700) <= s.zone + 0.01); }
+  });
+  test('Le Coffre : une seule pénalité toutes les 5 s, même si tout le monde se trompe', () => {
+    const x = sim('coffre', { n: 8 }); const s: any = x.s; const end0 = s.endAt;
+    for (const v of x.viewers) x.act(v, { type: 'code', text: '0000' === s.code ? '1111' : '0000' });
+    assert.equal(end0 - s.endAt, 10_000);
+  });
+  test('Marché Noir : impossible de clôturer tant qu’une proposition est ouverte', () => {
+    const x = sim('marche', { n: 3 }); const s: any = x.s; const end0 = s.endAt;
+    x.act(x.streamer, { type: 'finish' }); assert.equal(s.endAt, end0);
+    x.act(x.streamer, { type: 'propose', text: 'Le chat gagne' }); x.act(x.streamer, { type: 'finish' }); assert.equal(s.endAt, end0);
+    x.act(x.streamer, { type: 'resolve', prop: s.props[0].id, yes: true }); x.act(x.streamer, { type: 'finish' }); assert.equal(s.endAt, x.ctx.now);
+  });
+  test('Prop Hunt : identifiants anonymes, joueurs et décor indiscernables', () => {
+    const x = sim('prophunt', { n: 4 }); const v: any = x.view('public').widgets[0];
+    const props = v.ents.filter((e: any) => ['barrel', 'crate', 'plant', 'lamp', 'chair', 'vase'].includes(e.sprite));
+    assert.ok(props.every((e: any) => /^o\d+$/.test(e.id) && !e.label));
   });
 });

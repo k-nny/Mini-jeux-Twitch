@@ -71,12 +71,14 @@ export function moveBody(b: Body, dx: number, dy: number, speed: number, dt: num
   if (len < 0.01) return;
   const nx = (dx / Math.max(1, len)) * speed * dt;
   const ny = (dy / Math.max(1, len)) * speed * dt;
+  // coincé dans un mur (apparition ratée, mur ajouté) : on le laisse sortir librement
+  const stuck = walls.some((r) => circleRect(b, r));
   const ox = b.x;
   b.x = clamp(b.x + nx, b.r, w - b.r);
-  if (walls.some((r) => circleRect(b, r))) b.x = ox;
+  if (!stuck && walls.some((r) => circleRect(b, r))) b.x = ox;
   const oy = b.y;
   b.y = clamp(b.y + ny, b.r, h - b.r);
-  if (walls.some((r) => circleRect(b, r))) b.y = oy;
+  if (!stuck && walls.some((r) => circleRect(b, r))) b.y = oy;
 }
 
 export const inRect = (p: { x: number; y: number }, z: { x: number; y: number; w: number; h: number }) => p.x >= z.x && p.x <= z.x + z.w && p.y >= z.y && p.y <= z.y + z.h;
@@ -86,6 +88,8 @@ export function freeSpot(rng: () => number, walls: Rect[], w: number, h: number,
     const p = { x: r + rng() * (w - 2 * r), y: r + rng() * (h - 2 * r), r };
     if (!walls.some((wl) => circleRect(p, wl)) && avoid.every((a) => dist(a, p) > minD)) return p;
   }
+  // carte très pleine : premier endroit libre en balayant (sans exigence de distance)
+  for (let y = r; y <= h - r; y += r * 2) for (let x = r; x <= w - r; x += r * 2) { const p = { x, y, r }; if (!walls.some((wl) => circleRect(p, wl))) return p; }
   return { x: w / 2, y: h / 2, r };
 }
 

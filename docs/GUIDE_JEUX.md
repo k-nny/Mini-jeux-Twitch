@@ -22,7 +22,7 @@ Ce guide est généré à partir du code (`npm run docs`). Il contient les 32 je
 16. [🌩️ Tempête](#tempete) — Les viewers survivent sur une île. Le streamer est la tempête.
 17. [📈 Marché Noir](#marche) — Achète des « actions » sur ce que le streamer va faire. Les prix bougent avec la foule.
 18. [❓ Quiz Royale](#quiz) — Une mauvaise réponse et c’est fini. Le dernier debout gagne.
-19. [🛢️ Prop Hunt Web](#prophunt) — Les viewers se déguisent en objets du décor. Le streamer fouille… et chaque erreur lui coûte.
+19. [🛢️ Prop Hunt Web](#prophunt) — Les viewers se changent en objets de la maison. Le streamer fouille… et chaque erreur lui coûte.
 20. [🧟 Contagion](#contagion) — Le streamer est le patient zéro. Chaque contact contamine. Le dernier sain gagne.
 21. [💣 Dernier Mot](#derniermot) — Une bombe passe de main en main. Trouve un mot contenant la syllabe avant qu’elle n’explose.
 22. [🟢 Arène .io](#arene) — Mange, grossis, survis à la zone. Le plus gros dévore les autres.
@@ -1124,42 +1124,44 @@ Ce guide est généré à partir du code (`npm run docs`). Il contient les 32 je
 <a id="prophunt"></a>
 ## 🛢️ Prop Hunt Web
 
-*Les viewers se déguisent en objets du décor. Le streamer fouille… et chaque erreur lui coûte.*
+*Les viewers se changent en objets de la maison. Le streamer fouille… et chaque erreur lui coûte.*
 
 | Genre | Joueurs | Durée | Rôle du streamer | Rythme |
 | --- | --- | --- | --- | --- |
 | Cache-cache | 2 à 30 (streamers compris) | 4 min | Chasseur | temps réel |
 
-**1. Principe.** Les joueurs se transforment en objets (tonneau, caisse, plante, lampe) parmi un décor rempli des mêmes objets. Le chasseur tire sur ce qui lui paraît suspect.
+**1. Principe.** Les joueurs se changent en objets de la maison (tonneau, caisse, plante, lampe, chaise, vase), parmi des dizaines d’objets identiques. Le chasseur fouille les pièces avec sa lampe et tire sur ce qui lui paraît suspect.
 
 **2. Objectif du streamer.** Trouver tous les objets-joueurs avant la fin. Chaque tir sur un vrai objet de décor coûte 5 points de vie.
 
-**3. Objectif des viewers.** Survivre jusqu’à la fin du temps : choisir une forme courante et un bon endroit, bouger quand le chasseur regarde ailleurs.
+**3. Objectif des viewers.** Survivre jusqu’à la fin : choisir un objet courant dans la pièce, se placer comme le décor, et bouger seulement quand le chasseur regarde ailleurs (son cercle de vision est visible).
 
 **4. Déroulement.**
 
-1. Choix de la forme et placement (le chasseur ne voit qu’autour de lui).
+1. Placement : le chasseur ne voit qu’autour de lui.
 2. Toutes les 30 s, un sifflet trahit approximativement chaque joueur.
-3. Fin au temps, quand tous sont trouvés, ou quand le chasseur n’a plus de vie.
+3. Narguer rapporte 5 points mais trahit ta position à 25 px près.
+4. Fin au temps, quand tous sont trouvés, ou quand le chasseur n’a plus de vie.
 
 **5. Règles.**
 
-- Le chasseur ne tire qu’à moins de 240 px de lui.
+- Le chasseur tire à moins de 260 px de lui.
 - Tir sur un décor : −5 PV (100 au départ).
+- Sprint du chasseur : 2 s, toutes les 8 s.
 - Le sifflet montre une zone (±40 px), pas la position exacte.
 
 **6. Victoire et défaite.** Objets : ceux encore cachés à la fin gagnent (tous si le chasseur tombe à 0 PV). Chasseur : tous les objets trouvés.
 
 **7. Commandes.**
 
-- Objets : choisir une forme, se déplacer, ne plus bouger
-- Chasseur : se déplacer, cliquer sur un objet proche pour tirer
+- Objets : choisir un objet, se déplacer (flèches/ZQSD ou joystick), Narguer (N) pour des points
+- Chasseur : se déplacer, Sprint (Maj), cliquer sur un objet proche pour tirer
 - Chat (tous les jeux) : `!vote 1-3`, `!parie streamer|viewers N`
 
 **8. Paramètres.**
 
 - Durée (secondes) — défaut : 240 (90 à 600)
-- Objets de décor — défaut : 60 (20 à 120)
+- Objets de décor — défaut : 70 (20 à 140)
 - Sifflet toutes les (s) — défaut : 30 (10 à 90)
 
 **9. Collaboration.** Plusieurs chasseurs (PV séparés) ou des co-streamers cachés.
@@ -1172,10 +1174,11 @@ Ce guide est généré à partir du code (`npm run docs`). Il contient les 32 je
 **11. Astuces d’animation.**
 
 - Parlez à voix haute en fouillant : les joueurs adorent entendre « celui-là, il a bougé ».
+- Un objet tout seul au milieu d’une pièce, c’est suspect.
 
-**12. Particularités techniques.** L’écran public utilise la vision du chasseur : il ne trahit pas les cachettes.
+**12. Particularités techniques.** L’écran public utilise la vision du chasseur : il ne trahit pas les cachettes. Tous les objets ont le même dessin et des identifiants anonymes.
 
-**Tutoriel viewer (affiché au premier lancement, passable) :** 🛢️ Choisis ta forme — Tonneau, caisse, plante ou lampe : imite le décor. · 🤫 Ne bouge pas — Un objet qui se déplace attire l’œil. · 📯 Le sifflet — Toutes les 30 s, il trahit ta zone.
+**Tutoriel viewer (affiché au premier lancement, passable) :** 🛢️ Choisis ton objet — Tonneau, caisse, plante, lampe, chaise ou vase : imite le décor de la pièce. · 🔦 Le cercle du chasseur — Tu vois sa zone de vision : ne bouge pas quand tu es dedans. · 📯 Le sifflet — Toutes les 30 s, il trahit ta zone. Narguer (N) rapporte des points… et du danger.
 
 ---
 
@@ -1202,7 +1205,7 @@ Ce guide est généré à partir du code (`npm run docs`). Il contient les 32 je
 
 **5. Règles.**
 
-- Infectés : légèrement plus rapides.
+- Patient zéro : un peu plus rapide que les sains. Les autres infectés sont un peu plus lents (mais nombreux).
 - Sprint : réservé aux sains.
 - Immunité de 2 s au départ.
 
@@ -1498,6 +1501,8 @@ Ce guide est généré à partir du code (`npm run docs`). Il contient les 32 je
 **5. Règles.**
 
 - Chaque monstre inflige 10 dégâts puis disparaît.
+- Après un coup, le streamer est intouchable 0,7 s.
+- Plus un camp est nombreux, plus la mana de chacun remonte lentement (équilibrage).
 - Les pics préviennent 1 s à l’avance.
 - Le bouclier annule tous les dégâts pendant 3 s.
 
@@ -1607,7 +1612,7 @@ Ce guide est généré à partir du code (`npm run docs`). Il contient les 32 je
 
 **4. Déroulement.**
 
-1. 15 s d’inscription : les billes tombent du haut (le chat peut rejoindre avec !play).
+1. 8 s d’inscription sur la ligne de départ (le chat peut rejoindre avec !play), puis départ groupé.
 2. Course jusqu’à la ligne d’arrivée.
 3. Podium des 3 premières billes.
 
@@ -1623,7 +1628,7 @@ Ce guide est généré à partir du code (`npm run docs`). Il contient les 32 je
 
 - Coup de pouce gauche ou droite (3 par course)
 - Streamer : pencher le plateau
-- Chat : !play : ajouter sa bille pendant les 15 premières secondes
+- Chat : !play : ajouter sa bille pendant les 8 premières secondes (avant le départ)
 - Chat (tous les jeux) : `!vote 1-3`, `!parie streamer|viewers N`
 
 **8. Paramètres.**
@@ -1849,7 +1854,8 @@ Ce guide est généré à partir du code (`npm run docs`). Il contient les 32 je
 
 **5. Règles.**
 
-- Une mauvaise réponse retire 10 s.
+- Une mauvaise réponse retire 10 s (au plus une pénalité toutes les 5 s, pour tout le groupe).
+- Indice du Gardien : −20 s, un toutes les 15 s, impossible sous 40 s restantes.
 - Une erreur dans la séquence de couleurs remet la saisie à zéro.
 - Les énigmes sont générées au hasard à chaque partie.
 

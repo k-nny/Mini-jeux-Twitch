@@ -110,6 +110,19 @@
 - Ils ont une stratégie adaptée en Arène, Sumo, Contagion, Ascension et Tempête.
 - Toujours signalés par 🤖, sans XP ni classement, sans consommer de connexion.
 
+**Graphismes des jeux en arène** (12 jeux) : vrais dessins au lieu de formes simples.
+- Personnages avec ombre, reflet, yeux qui suivent le mouvement, clignements, et un accessoire selon le rôle : chapeau du chasseur, casquette du gardien, masque du voleur, cornes des monstres, couronne du streamer…
+- Objets dessinés : tonneau, caisse, plante, lampe, chaise, vase, pièce, gemme, tour, bille, bûche, abri, seringue, statue…
+- Sol texturé par thème (parquet, pierre, donjon, salle de bal, sable, roche, nuit, glace, espace…) et murs en relief.
+
+**Fluidité** : le navigateur dessine à 60 images par seconde en interpolant les positions entre deux états du serveur (15 par seconde, 7,5 en mode économie). Un petit nuage marque les éliminations.
+
+**Habillage des autres jeux** : consigne principale mise en avant, réponses en tuiles colorées A/B/C/D, médailles et barres dans les classements, plateau du jeu de l’oie avec pions et arrivée en damier.
+
+**Confort** :
+- le chat de la salle ne fait plus perdre la saisie quand un message arrive ;
+- changer de page ne fait plus quitter la salle : une pastille « Revenir » garde ta place dans la file et dans la partie, et prévient quand c’est à toi de jouer.
+
 **Vidéos de démo** : une vidéo par jeu (32), filmée à partir d’une partie simulée, et bouton « Voir la démo ».
 
 **Accessibilité** : mode daltonien (rouge et vert remplacés par orange et bleu dans les jeux), texte à 115 % ou 130 %, animations réduites.

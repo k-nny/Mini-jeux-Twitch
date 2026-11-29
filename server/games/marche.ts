@@ -54,7 +54,8 @@ const game: Game<S> = {
         for (const [pid, m] of s.pos) { const pos = m.get(p.id); if (pos) s.cash.set(pid, (s.cash.get(pid) ?? 0) + (a.yes ? pos.yes : pos.no) * 100); }
         s.log.unshift(`« ${p.text} » → ${a.yes ? 'OUI' : 'NON'}`); ctx.toast(null, `🔔 Résolu : ${p.text} → ${a.yes ? 'OUI' : 'NON'}`);
       }
-      if (a.type === 'finish') s.endAt = ctx.now;
+      // clôture anticipée : seulement quand plus rien n'est ouvert (évite de tout arrêter par erreur dès le début)
+      if (a.type === 'finish') { if (s.props.some((p) => p.status === 'open') || !s.props.length) return ctx.toast(id, 'Résous d’abord toutes les propositions ouvertes.'); s.endAt = ctx.now; }
       return;
     }
     if (a.type === 'buy') {
@@ -93,7 +94,7 @@ const game: Game<S> = {
       w.push({ t: 'input', label: 'Nouvelle proposition', placeholder: 'Ex. : je gagne la prochaine manche', action: 'propose', maxLength: 100 });
       w.push({ t: 'buttons', title: 'Idées', actions: SUGGEST.map((x) => ({ label: x, action: { type: 'propose', text: x }, style: 'ghost' as const })) });
       for (const p of s.props.filter((x) => x.status === 'open')) w.push({ t: 'buttons', title: `Résoudre #${p.id}`, actions: [{ label: 'OUI', action: { type: 'resolve', prop: p.id, yes: true }, style: 'primary' }, { label: 'NON', action: { type: 'resolve', prop: p.id, yes: false }, style: 'danger' }] });
-      w.push({ t: 'buttons', actions: [{ label: 'Clôturer le marché', action: { type: 'finish' }, style: 'ghost' }] });
+      w.push({ t: 'buttons', actions: [{ label: 'Clôturer le marché', action: { type: 'finish' }, style: 'ghost', disabled: !s.props.length || s.props.some((p) => p.status === 'open'), hint: 'Possible quand toutes les propositions sont résolues.' }] });
     }
     if (v.kind === 'crowd') for (const p of s.props.filter((x) => x.status === 'open')) w.push({ t: 'buttons', title: `Ton avis sur #${p.id}`, actions: [{ label: 'Oui', action: { type: 'crowd', cmd: 'oui', args: [String(p.id)] } }, { label: 'Non', action: { type: 'crowd', cmd: 'non', args: [String(p.id)] } }] });
     w.push({ t: 'scores', title: 'Fortunes', rows: [...s.cash.keys()].map((id) => ({ name: nameOf(ctx, id), value: worth(s, id), me: id === v.id })).sort((a, b) => b.value - a.value).slice(0, 12) });

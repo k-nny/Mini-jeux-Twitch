@@ -198,14 +198,14 @@ const game: Game<S> & { privateChat: boolean } = {
     if (g || v.kind === 'streamer' && !t) {
       const me = g ?? [...s.guards.values()][0];
       for (const c of CAMERAS) zones.push({ ...c, c: s.camsOffUntil > now ? '#64748b22' : '#38bdf822', label: s.camsOffUntil > now ? 'caméra coupée' : 'caméra' });
-      for (const gd of s.guards.values()) { ents.push({ id: gd.id, x: gd.x, y: gd.y, r: gd.r, c: '#ef4444', label: nameOf(ctx, gd.id), me: gd.id === v.id, shape: 'square', ring: '#fca5a5' }); gd.mics.forEach((m) => ents.push({ x: m.x, y: m.y, r: 8, c: '#f472b6', shape: 'diamond', label: '🎙', alpha: 0.9 })); }
-      for (const th of s.thieves.values()) if (guardSees(s, now, th)) ents.push({ id: th.id, x: th.x, y: th.y, r: th.r, c: th.state === 'cuffed' ? '#94a3b8' : '#a78bfa', label: nameOf(ctx, th.id) + (th.carry ? ' 💰' : ''), ring: th.revealUntil > now ? '#f472b6' : undefined });
-      for (const l of s.loot) ents.push({ x: l.x, y: l.y, r: 6 + l.v * 2, c: '#f5b301', shape: 'star' });
-      for (const h of s.heard) ents.push({ x: h.x, y: h.y, r: 20, c: '#f472b6', alpha: 0.35, label: '« ' + h.text + ' »' });
+      for (const gd of s.guards.values()) { ents.push({ id: gd.id, x: gd.x, y: gd.y, r: gd.r, c: '#3b82f6', sprite: 'guard', label: nameOf(ctx, gd.id), me: gd.id === v.id, ring: '#93c5fd' }); gd.mics.forEach((m) => ents.push({ x: m.x, y: m.y, r: 10, c: '#f472b6', sprite: 'mic' })); }
+      for (const th of s.thieves.values()) if (guardSees(s, now, th)) ents.push({ id: th.id, sprite: 'thief', x: th.x, y: th.y, r: th.r, c: th.state === 'cuffed' ? '#94a3b8' : '#a78bfa', label: nameOf(ctx, th.id) + (th.carry ? ' 💰' : ''), ring: th.revealUntil > now ? '#f472b6' : undefined });
+      for (const l of s.loot) ents.push({ x: l.x, y: l.y, r: 6 + l.v * 2, c: '#f5b301', sprite: 'gem' });
+      for (const h of s.heard) ents.push({ x: h.x, y: h.y, r: 22, c: '#f472b6', sprite: 'ping', alpha: 0.9, label: '« ' + h.text + ' »' });
       return {
         phase: 'casse', title: 'Gardien', timer: secondsLeft(s.endAt, now), banner: s.alarmUntil > now ? '🚨 ALARME' : undefined,
         widgets: [
-          { t: 'arena', w: W, h: H, walls: wl, zones, ents, move: !!g, fog: undefined, bg: '#151826', keys: g ? [{ key: 'KeyM', label: 'Micro (M)', action: { type: 'micro' } }, { key: 'KeyV', label: 'Verrou (V)', action: { type: 'verrou' } }, { key: 'ShiftLeft', label: 'Sprint (Maj)', action: { type: 'sprint' } }] : [] },
+          { t: 'arena', w: W, h: H, walls: wl, zones, ents, move: !!g, fog: undefined, bg: '#151826', theme: 'stone', keys: g ? [{ key: 'KeyM', label: 'Micro (M)', action: { type: 'micro' } }, { key: 'KeyV', label: 'Verrou (V)', action: { type: 'verrou' } }, { key: 'ShiftLeft', label: 'Sprint (Maj)', action: { type: 'sprint' } }] : [] },
           ...common,
           ...(g ? [{ t: 'bar', label: `Énergie ${Math.floor(me.energy)}`, value: me.energy, max: 100, color: '#38bdf8' } as Widget,
           { t: 'buttons', title: 'Pouvoirs', actions: [
@@ -222,16 +222,16 @@ const game: Game<S> & { privateChat: boolean } = {
     }
     if (t) {
       const vis = visionOf(s, now, 170);
-      ents.push({ id: t.id, x: t.x, y: t.y, r: t.r, c: t.state === 'ghost' ? '#cbd5e1' : '#a78bfa', label: 'Toi' + (t.carry ? ' 💰' : ''), me: true, alpha: t.state === 'ghost' ? 0.5 : 1, ring: t.state === 'cuffed' ? '#ef4444' : undefined });
+      ents.push({ id: t.id, sprite: t.state === 'ghost' ? 'ghost' : 'thief', x: t.x, y: t.y, r: t.r, c: t.state === 'ghost' ? '#cbd5e1' : '#a78bfa', label: 'Toi' + (t.carry ? ' 💰' : ''), me: true, alpha: t.state === 'ghost' ? 0.5 : 1, ring: t.state === 'cuffed' ? '#ef4444' : undefined });
       for (const o of s.thieves.values()) if (o !== t && o.state !== 'escaped') {
         const isGhost = o.state === 'ghost';
         if (isGhost && t.state !== 'ghost') continue;
         if (!isGhost && dist(o, t) > 320 && t.state !== 'ghost') continue;
-        ents.push({ id: o.id, x: o.x, y: o.y, r: o.r, c: isGhost ? '#cbd5e1' : o.state === 'cuffed' ? '#94a3b8' : '#8b5cf6', label: nameOf(ctx, o.id) + (o.state === 'cuffed' ? ' 🔗' : '') + (o.carry ? ' 💰' : ''), alpha: isGhost ? 0.5 : 1 });
+        ents.push({ id: o.id, sprite: isGhost ? 'ghost' : 'thief', x: o.x, y: o.y, r: o.r, c: isGhost ? '#cbd5e1' : o.state === 'cuffed' ? '#94a3b8' : '#8b5cf6', label: nameOf(ctx, o.id) + (o.state === 'cuffed' ? ' 🔗' : '') + (o.carry ? ' 💰' : ''), alpha: isGhost ? 0.5 : 1 });
       }
-      for (const gd of s.guards.values()) if (t.state === 'ghost' || dist(gd, t) < vis) ents.push({ x: gd.x, y: gd.y, r: gd.r, c: '#ef4444', shape: 'square', label: 'Gardien' });
-      for (const l of s.loot) if (t.state === 'ghost' || dist(l, t) < vis) ents.push({ x: l.x, y: l.y, r: 6 + l.v * 2, c: '#f5b301', shape: 'star', label: '+' + l.v });
-      for (const p of s.pings) ents.push({ x: p.x, y: p.y, r: 26, c: '#e2e8f0', alpha: 0.35, label: '👻 souffle' });
+      for (const gd of s.guards.values()) if (t.state === 'ghost' || dist(gd, t) < vis) ents.push({ id: gd.id, sprite: 'guard', x: gd.x, y: gd.y, r: gd.r, c: '#3b82f6', label: 'Gardien' });
+      for (const l of s.loot) if (t.state === 'ghost' || dist(l, t) < vis) ents.push({ x: l.x, y: l.y, r: 6 + l.v * 2, c: '#f5b301', sprite: 'gem', label: '+' + l.v });
+      for (const p of s.pings) ents.push({ x: p.x, y: p.y, r: 28, c: '#e2e8f0', sprite: 'ping', alpha: 0.8, label: '👻 souffle' });
       const near = s.loot.some((l) => dist(l, t) < 30);
       const buttons: any[] = t.state === 'ghost'
         ? [{ label: now - t.souffleAt >= 20_000 ? '💨 Souffle (ping)' : `💨 Souffle dans ${Math.ceil((20_000 - (now - t.souffleAt)) / 1000)} s`, action: { type: 'souffle' }, disabled: now - t.souffleAt < 20_000 }, { label: '💰 Se vendre au Gardien (1 fois)', action: { type: 'vendre' }, disabled: t.soldUsed, style: 'danger', hint: 'Révèle le vivant le plus proche au Gardien, +3 points pour toi.' }]
@@ -241,7 +241,7 @@ const game: Game<S> & { privateChat: boolean } = {
       return {
         phase: 'casse', title: t.state === 'ghost' ? 'Fantôme' : 'Cambrioleur', timer: secondsLeft(s.endAt, now), banner: s.alarmUntil > now ? '🚨 ALARME : tout le monde est révélé' : undefined,
         widgets: [
-          { t: 'arena', w: W, h: H, walls: wl, zones, ents, move: t.state !== 'cuffed', cam: { x: t.x, y: t.y, zoom: 1.7 }, fog: t.state === 'ghost' ? undefined : { x: t.x, y: t.y, r: vis }, bg: '#151826', keys: [{ key: 'KeyE', label: 'Prendre', action: { type: 'take' } }] },
+          { t: 'arena', w: W, h: H, walls: wl, zones, ents, move: t.state !== 'cuffed', cam: { x: t.x, y: t.y, zoom: 1.7 }, fog: t.state === 'ghost' ? undefined : { x: t.x, y: t.y, r: vis }, bg: '#151826', theme: 'stone', keys: [{ key: 'KeyE', label: 'Prendre', action: { type: 'take' } }] },
           { t: 'buttons', actions: buttons }, ...common,
           { t: 'info', lines: [st], tone: t.state === 'cuffed' ? 'bad' : undefined },
           ...(t.indic ? [{ t: 'info', title: 'Rôle secret : Indic', tone: 'secret', lines: ['Tu gagnes avec le Gardien. Signale tes complices sans te faire démasquer.'] } as Widget] : []),
@@ -249,13 +249,13 @@ const game: Game<S> & { privateChat: boolean } = {
       };
     }
     // public, foule, modération : seulement ce qui est déjà connu du Gardien
-    for (const gd of s.guards.values()) ents.push({ x: gd.x, y: gd.y, r: gd.r, c: '#ef4444', shape: 'square', label: nameOf(ctx, gd.id) });
-    for (const th of s.thieves.values()) if (guardSees(s, now, th)) ents.push({ x: th.x, y: th.y, r: th.r, c: th.state === 'cuffed' ? '#94a3b8' : '#a78bfa', label: nameOf(ctx, th.id) + (th.state === 'cuffed' ? ' 🔗' : '') });
-    for (const l of s.loot) ents.push({ x: l.x, y: l.y, r: 6 + l.v * 2, c: '#f5b301', shape: 'star' });
+    for (const gd of s.guards.values()) ents.push({ id: gd.id, sprite: 'guard', x: gd.x, y: gd.y, r: gd.r, c: '#3b82f6', label: nameOf(ctx, gd.id) });
+    for (const th of s.thieves.values()) if (guardSees(s, now, th)) ents.push({ id: th.id, sprite: 'thief', x: th.x, y: th.y, r: th.r, c: th.state === 'cuffed' ? '#94a3b8' : '#a78bfa', label: nameOf(ctx, th.id) + (th.state === 'cuffed' ? ' 🔗' : '') });
+    for (const l of s.loot) ents.push({ x: l.x, y: l.y, r: 6 + l.v * 2, c: '#f5b301', sprite: 'gem' });
     const counts = { free: 0, cuffed: 0, ghost: 0 } as any; for (const th of s.thieves.values()) if (!th.indic || true) counts[th.state] = (counts[th.state] ?? 0) + 1;
     return {
       phase: 'casse', title: 'Effraction', timer: secondsLeft(s.endAt, now), banner: s.alarmUntil > now ? '🚨 ALARME' : undefined,
-      widgets: [{ t: 'arena', w: W, h: H, walls: wl, zones, ents, bg: '#151826' }, ...common,
+      widgets: [{ t: 'arena', w: W, h: H, walls: wl, zones, ents, bg: '#151826', theme: 'stone' }, ...common,
         { t: 'scores', title: 'Équipe des cambrioleurs', rows: [{ name: 'Libres', value: counts.free }, { name: 'Menottés', value: counts.cuffed }, { name: 'Fantômes', value: counts.ghost }] },
         { t: 'log', title: 'Fil', lines: s.feed.slice().reverse() }],
     };

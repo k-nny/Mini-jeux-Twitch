@@ -62,8 +62,8 @@ const game: Game<S> = {
   },
   view(s, ctx, v) {
     const isHost = v.id === s.host; const poss = v.id === s.possessor;
-    const ents: Ent[] = [{ x: s.body.x, y: s.body.y, r: s.body.r, c: '#fbbf24', label: nameOf(ctx, s.host), ring: s.possessor && isHost ? '#be123c' : undefined }, ...s.stars.map((st) => ({ x: st.x, y: st.y, r: 9, c: '#fde047', shape: 'star' as const }))];
-    const w: any[] = [{ t: 'arena', w: W, h: H, ents, zones: s.traps.map((t) => ({ ...t, c: '#be123c66', label: 'piège' })), bg: '#1a0b10', move: isHost || v.kind === 'player' }];
+    const ents: Ent[] = [{ id: 'body', x: s.body.x, y: s.body.y, r: s.body.r, c: '#fbbf24', sprite: 'hero', label: nameOf(ctx, s.host), me: isHost, ring: s.possessor && isHost ? '#be123c' : undefined }, ...s.stars.map((st) => ({ x: st.x, y: st.y, r: 11, c: '#fde047', sprite: 'star' }))];
+    const w: any[] = [{ t: 'arena', w: W, h: H, ents, zones: s.traps.map((t) => ({ ...t, c: '#be123c66', label: 'piège' })), bg: '#1a0b10', theme: 'blood', move: isHost || v.kind === 'player' }];
     if (poss) w.push({ t: 'info', title: 'POSSESSION', tone: 'secret', lines: [`Tu contrôles le streamer encore ${Math.ceil((s.possUntil - ctx.now) / 1000)} s : pousse-le dans un piège !`] });
     if (isHost && s.guessUntil > ctx.now) w.push({ t: 'buttons', title: `Qui t’a possédé ? (${Math.ceil((s.guessUntil - ctx.now) / 1000)} s)`, actions: s.viewers.map((id) => ({ label: nameOf(ctx, id), action: { type: 'accuse', target: id }, style: 'danger' })) });
     if (isHost && s.possessor) w.push({ t: 'info', lines: ['👁️ Tu es possédé ! Observe les mouvements…'], tone: 'warn' });

@@ -17,7 +17,7 @@ const meta = defineMeta({
     principe: 'Un chat perché contaminant. Les infectés (vert) contaminent les sains au toucher. Plus le temps passe, plus il y a d’infectés.',
     streamer: 'Patient zéro : contaminer tout le monde avant la fin du chrono.', viewers: 'Rester sain : fuir, utiliser les murs, ramasser les vaccins. Une fois infecté, on chasse les autres.',
     deroulement: ['Le patient zéro part au centre.', 'Contact = contamination (sauf immunité).', 'Un vaccin apparaît toutes les 15 s.'],
-    regles: ['Infectés : légèrement plus rapides.', 'Sprint : réservé aux sains.', 'Immunité de 2 s au départ.'],
+    regles: ['Patient zéro : un peu plus rapide que les sains. Les autres infectés sont un peu plus lents (mais nombreux).', 'Sprint : réservé aux sains.', 'Immunité de 2 s au départ.'],
     victoire: 'Sains à la fin : ils gagnent. Si tout le monde est infecté, le patient zéro et le meilleur contaminateur gagnent.', collaboration: 'Les co-streamers deviennent patients zéro (réglage « avec ») ou jouent les survivants.',
     astuces: ['Commentez les fuites désespérées et les trahisons (« il m’a bloqué ! »).'], technique: 'Le vocal de proximité (s’il est activé) mêle sains et infectés proches : parfait pour les embuscades.',
   },
@@ -45,7 +45,7 @@ const game: Game<S> = {
   },
   tick(s, ctx, dt) {
     const mut = ((s as any).mutUntil ?? 0) > ctx.now;
-    for (const p of s.players.values()) moveBody(p, p.dx, p.dy, p.infected ? (mut ? 175 : 135) : p.sprintUntil > ctx.now ? 190 : 125, dt, WALLS, W, H);
+    for (const p of s.players.values()) moveBody(p, p.dx, p.dy, p.infected ? (mut ? 175 : p.zero ? 135 : 116) : p.sprintUntil > ctx.now ? 190 : 125, dt, WALLS, W, H);
     for (const p of s.players.values()) {
       if (p.infected) continue;
       const v = s.vaccines.findIndex((x) => dist(x, p) < 20); if (v >= 0) { s.vaccines.splice(v, 1); p.immuneUntil = ctx.now + 5000; ctx.toast(p.id, '💉 Immunisé 5 s !'); }
@@ -61,12 +61,12 @@ const game: Game<S> = {
   },
   view(s, ctx, v) {
     const me = s.players.get(v.id);
-    const ents: Ent[] = [...s.players.values()].map((p) => ({ id: p.id, x: p.x, y: p.y, r: p.r, c: p.infected ? '#84cc16' : '#e2e8f0', label: nameOf(ctx, p.id), me: p.id === v.id, ring: p.immuneUntil > ctx.now && !p.infected ? '#38bdf8' : undefined }));
-    for (const x of s.vaccines) ents.push({ x: x.x, y: x.y, r: 8, c: '#38bdf8', shape: 'diamond', label: '💉' });
+    const ents: Ent[] = [...s.players.values()].map((p) => ({ id: p.id, x: p.x, y: p.y, r: p.r, c: p.infected ? '#84cc16' : '#e2e8f0', sprite: p.infected ? 'zombie' : undefined, label: nameOf(ctx, p.id), me: p.id === v.id, ring: p.immuneUntil > ctx.now && !p.infected ? '#38bdf8' : undefined }));
+    for (const x of s.vaccines) ents.push({ x: x.x, y: x.y, r: 10, c: '#38bdf8', sprite: 'syringe' });
     const healthy = [...s.players.values()].filter((p) => !p.infected).length;
     return {
       phase: 'jeu', title: me ? (me.infected ? '🧟 Infecté : contamine !' : '🏃 Sain : survis !') : 'Contagion', timer: secondsLeft(s.endAt, ctx.now),
-      widgets: [{ t: 'arena', w: W, h: H, walls: WALLS, ents, move: !!me, bg: '#111a0b', keys: me && !me.infected ? [{ key: 'Space', label: 'Sprint', action: { type: 'sprint' } }] : [] },
+      widgets: [{ t: 'arena', w: W, h: H, walls: WALLS, ents, move: !!me, bg: '#0e1a0c', theme: 'grass', keys: me && !me.infected ? [{ key: 'Space', label: 'Sprint', action: { type: 'sprint' } }] : [] },
         { t: 'bar', label: `${healthy} sain(s) sur ${s.players.size}`, value: healthy, max: s.players.size, color: '#e2e8f0' },
         { t: 'log', lines: s.log.slice(0, 6) }],
     };

@@ -101,7 +101,7 @@ export type Widget =
   | { t: 'scores'; title: string; rows: { name: string; value: string | number; me?: boolean; tag?: string; dim?: boolean }[] }
   | { t: 'buttons'; title?: string; actions: { label: string; action: Action; disabled?: boolean; style?: 'primary' | 'danger' | 'ghost'; hint?: string }[] }
   | { t: 'input'; label: string; placeholder?: string; action: string; maxLength?: number }
-  | { t: 'arena'; w: number; h: number; bg?: string; walls?: number[][]; zones?: { x: number; y: number; w: number; h: number; c: string; label?: string; circle?: boolean }[]; ents: Ent[]; bgEnts?: Ent[]; bgKey?: string; cam?: { x: number; y: number; zoom?: number }; fog?: { x: number; y: number; r: number }; move?: boolean; keys?: { key: string; label: string; action: Action }[]; click?: string }
+  | { t: 'arena'; w: number; h: number; bg?: string; theme?: 'grass' | 'lab' | 'wood' | 'stone' | 'dungeon' | 'ballroom' | 'sand' | 'ice' | 'space' | 'night' | 'rock' | 'blood'; walls?: number[][]; zones?: { x: number; y: number; w: number; h: number; c: string; label?: string; circle?: boolean }[]; ents: Ent[]; bgEnts?: Ent[]; bgKey?: string; cam?: { x: number; y: number; zoom?: number }; fog?: { x: number; y: number; r: number }; move?: boolean; keys?: { key: string; label: string; action: Action }[]; click?: string }
   | { t: 'grid'; w: number; h: number; cells: string[]; text?: string[]; click?: string; palette?: string[]; size?: number; keys?: { key: string; label: string; action: Action }[] }
   | { t: 'bar'; label: string; value: number; max: number; color?: string }
   | { t: 'log'; title?: string; lines: string[] }
@@ -110,7 +110,9 @@ export type Widget =
   | { t: 'track'; cells: number; marks: { pos: number; label: string; c?: string; me?: boolean; id?: string }[]; special?: { pos: number; c: string; label: string }[] };
 
 export interface Ent {
-  id?: string;
+  id?: string; // identifiant stable : permet l'animation fluide (interpolation) côté navigateur
+  /** Dessin à utiliser (personnage par défaut pour les joueurs) : pellet, coin, gem, star, barrel, crate, plant, lamp, chair, vase, wood, tower, slot, peg, marble, spikes, syringe, statue, shelter, mic, bolt, ping, hunter, guard, zombie, mob, thief, guest, hero, ghost, sumo, climber, glossy. */
+  sprite?: string;
   x: number;
   y: number;
   r: number;

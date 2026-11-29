@@ -71,6 +71,8 @@ export async function join(payload) {
   session.lastJoin = payload;
   try { return await request('join', payload); } catch (e) { session.lastJoin = null; throw e; }
 }
+/** Quitte la page de la salle sans quitter la salle (on garde sa place dans la file et dans la partie). */
+export function goAway() { if (session.lastJoin) request('away', { on: true }).catch(() => {}); }
 export function leave() { if (session.lastJoin) { session.lastJoin = null; request('leave').catch(() => {}); } }
 
 // horloge : temps de réception du dernier état

@@ -1,6 +1,7 @@
 // Rendu générique des vues de jeu envoyées par le serveur, avec mise à jour en place (pas de reconstruction à chaque image).
 import { h, esc, cbColor, fxFill, fxCss } from './ui.js';
 import { clock } from './net.js';
+import { drawBackground, drawWalls, drawZone, drawEnt, drawFog } from './sprites.js';
 
 const bgCache = new Map(); // décors fixes envoyés une seule fois par le serveur (partagé entre instances)
 const isTouch = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -30,6 +31,8 @@ export function createGameView(container, opts) {
     const nsig = view.widgets.map((w) => w.t + (w.t === 'input' ? ':' + w.action : '')).join('|');
     if (nsig !== sig) { for (const i of inst) i.destroy?.(); grid.innerHTML = ''; inst = view.widgets.map((w) => makeWidget(w, act, opts)); for (const i of inst) grid.append(i.el); sig = nsig; }
     view.widgets.forEach((w, i) => inst[i].update(w));
+    // le premier bloc d'information (question, consigne, situation) est mis en avant
+    inst.forEach((x, i) => x.el.classList.toggle('lead', i === 0 && view.widgets[0].t === 'info' && !view.widgets[0].tone));
   }
   return { update, canvas: () => inst.find((i) => i.canvas)?.canvas, destroy() { for (const i of inst) i.destroy?.(); root.remove(); } };
 }
@@ -38,8 +41,14 @@ function cache() { let last = ''; return (w, fn) => { const k = JSON.stringify(w
 
 function makeWidget(w, act, opts) {
   switch (w.t) {
-    case 'info': { const el = h('div', { class: 'w' }); const c = cache(); return { el, update: (w) => c(w, () => { el.className = 'w' + (w.tone ? ' ' + w.tone : ''); el.innerHTML = (w.title ? `<h4>${esc(w.title)}</h4>` : '') + `<div class="lines">${w.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>`; }) }; }
-    case 'scores': { const el = h('div', { class: 'w' }); const c = cache(); return { el, update: (w) => c(w, () => { el.innerHTML = `<h4>${esc(w.title)}</h4><div class="scores">${w.rows.map((r) => `<div class="r${r.me ? ' me' : ''}${r.dim ? ' dim' : ''}"><span>${esc(r.name)}${r.tag ? ` <span class="dim small">· ${esc(r.tag)}</span>` : ''}</span><b>${esc(r.value)}</b></div>`).join('') || '<div class="dim small">—</div>'}</div>`; }) }; }
+    case 'info': { const el = h('div', { class: 'w' }); const c = cache(); return { el, update: (w) => c(w, () => { el.className = 'w' + (w.tone ? ' ' + w.tone : '') + (el.classList.contains('lead') ? ' lead' : ''); el.innerHTML = (w.title ? `<h4>${esc(w.title)}</h4>` : '') + `<div class="lines">${w.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>`; }) }; }
+    case 'scores': { const el = h('div', { class: 'w' }); const c = cache(); return { el, update: (w) => c(w, () => {
+      // classement (valeurs numériques décroissantes) : médailles + barre de progression
+      const nums = w.rows.map((r) => (typeof r.value === 'number' ? r.value : /^-?\d+(\.\d+)?$/.test(String(r.value).trim()) ? Number(r.value) : NaN));
+      const ranked = w.rows.length >= 2 && nums.every((n) => !Number.isNaN(n)) && nums.every((n, i) => i === 0 || n <= nums[i - 1]);
+      const max = ranked ? Math.max(1, ...nums.map(Math.abs)) : 0;
+      const medal = (i) => (ranked && nums[i] > 0 ? ['🥇', '🥈', '🥉'][i] ?? '' : '');
+      el.innerHTML = `<h4>${esc(w.title)}</h4><div class="scores${ranked ? ' ranked' : ''}">${w.rows.map((r, i) => `<div class="r${r.me ? ' me' : ''}${r.dim ? ' dim' : ''}"${ranked ? ` style="--p:${Math.round((Math.max(0, nums[i]) / max) * 100)}%"` : ''}><span>${medal(i) ? `<i class="medal">${medal(i)}</i>` : ranked ? `<i class="rank">${i + 1}</i>` : ''}${esc(r.name)}${r.tag ? ` <span class="dim small">· ${esc(r.tag)}</span>` : ''}</span><b>${esc(r.value)}</b></div>`).join('') || '<div class="dim small">—</div>'}</div>`; }) }; }
     case 'log': { const el = h('div', { class: 'w' }); const c = cache(); return { el, update: (w) => c(w, () => { el.innerHTML = (w.title ? `<h4>${esc(w.title)}</h4>` : '<h4>Journal</h4>') + `<div class="log">${w.lines.map((l) => `<div>${esc(l)}</div>`).join('') || '<div class="dim">—</div>'}</div>`; }) }; }
     case 'bar': { const el = h('div', { class: 'w barw' }); const lbl = h('div', { class: 'lbl' }); const i = h('i'); el.append(lbl, h('div', { class: 'bar' }, i)); return { el, update: (w) => { lbl.textContent = w.label; i.style.width = `${Math.max(0, Math.min(100, (w.value / (w.max || 1)) * 100))}%`; i.style.background = w.color || 'var(--gc)'; } }; }
     case 'buttons': {
@@ -57,7 +66,9 @@ function makeWidget(w, act, opts) {
       return { el, update: (w) => c(w, () => {
         el.innerHTML = ''; if (w.title) el.append(h('h4', {}, w.title));
         const box = h('div', { class: 'cards' });
-        for (const it of w.items) { const tag = it.action ? 'button' : 'div'; box.append(h(tag, { class: 'citem', disabled: it.disabled, onclick: it.action ? () => act(it.action) : undefined }, h('span', { class: 'ct' }, it.title), h('span', { class: 'cx' }, it.text), it.tag ? h('span', { class: 'tag' }, it.tag) : null)); }
+        const answers = w.items.length >= 2 && w.items.length <= 6 && w.items.every((it) => /^[A-F1-6]$/.test(String(it.title).trim()));
+        box.classList.toggle('answers', answers);
+        w.items.forEach((it, i) => { const tag = it.action ? 'button' : 'div'; box.append(h(tag, { class: 'citem' + (answers ? ` ans a${i % 6}` : ''), disabled: it.disabled, onclick: it.action ? () => act(it.action) : undefined }, answers ? h('span', { class: 'ans-k' }, it.title) : h('span', { class: 'ct' }, it.title), h('span', { class: 'cx' }, it.text), it.tag ? h('span', { class: 'tag' }, it.tag) : null)); });
         if (!w.items.length) box.append(h('div', { class: 'dim small' }, '—'));
         el.append(box);
       }) };
@@ -73,7 +84,7 @@ function makeWidget(w, act, opts) {
       return { el, update: (w) => c(w, () => {
         const sp = new Map((w.special || []).map((s) => [s.pos, s])); const marks = new Map();
         for (const m of w.marks) { if (!marks.has(m.pos)) marks.set(m.pos, []); marks.get(m.pos).push(m); }
-        el.innerHTML = `<div class="track">${Array.from({ length: w.cells }, (_, i) => { const s = sp.get(i); const ms = marks.get(i) || []; return `<div class="c" style="${s ? `background:${s.c}33;border-color:${s.c}` : ''}" title="${s ? esc(s.label) : ''}">${s ? esc(s.label) : i}<div class="m">${ms.slice(0, 4).map((m) => `<span style="background:${m.me ? '#fff;color:#000' : fxCss(cbColor(m.c)) || 'var(--gc)'}">${esc(m.label)}</span>`).join('')}${ms.length > 4 ? `<span>+${ms.length - 4}</span>` : ''}</div></div>`; }).join('')}</div>`;
+        el.innerHTML = `<div class="track">${Array.from({ length: w.cells }, (_, i) => { const s = sp.get(i); const ms = marks.get(i) || []; const last = w.cells >= 10 && i === w.cells - 1; return `<div class="c${s ? ' sp' : ''}${last ? ' goal' : ''}${ms.length ? ' occ' : ''}" style="${s ? `--sc:${cbColor(s.c)}` : ''}" title="${s ? esc(s.label) : `Case ${i}`}"><span class="n">${last ? '🏁' : i}</span>${s ? `<span class="sl">${esc(s.label)}</span>` : ''}<div class="m">${ms.slice(0, 4).map((m) => `<span class="pawn${m.me ? ' me' : ''}" style="background:${fxCss(cbColor(m.c)) || 'var(--gc)'}" title="${esc(m.label)}">${esc(String(m.label).slice(0, 2))}</span>`).join('')}${ms.length > 4 ? `<span class="pawn more">+${ms.length - 4}</span>` : ''}</div></div>`; }).join('')}</div>`;
       }) };
     }
     case 'grid': return gridWidget(w, act);
@@ -132,57 +143,90 @@ function arenaWidget(w0, act, opts) {
   const jend = (e) => { for (const t of e.changedTouches) if (t.identifier === jid) { jid = null; joyVec = { dx: 0, dy: 0 }; joy.firstChild.style.transform = ''; sendMove(); } };
   joy.addEventListener('touchend', jend); joy.addEventListener('touchcancel', jend);
   cv.addEventListener('click', (e) => { if (!cur.click) return; const r = cv.getBoundingClientRect(); const x = vp.x + ((e.clientX - r.left) / r.width) * vp.w; const y = vp.y + ((e.clientY - r.top) / r.height) * vp.h; act({ type: cur.click, x: Math.round(x), y: Math.round(y) }); });
-  const ro = new ResizeObserver(() => draw()); ro.observe(wrap);
+  const ro = new ResizeObserver(() => { sized = false; }); ro.observe(wrap);
   let keysSig = '';
+  // --- interpolation : on dessine entre les deux derniers états reçus (60 images/s au lieu de 7 à 15) ---
+  let prevSnap = null, curSnap = null; const dirs = new Map(); const puffs = [];
+  let sized = false, cssW = 0, cssH = 0, raf = 0, alive = true, camPrev = null;
+  function snap(w) {
+    const now = performance.now(); const map = new Map();
+    for (const e of w.ents) if (e.id) map.set(e.id, e);
+    if (curSnap) {
+      // disparition au milieu de l'écran (mangé, éliminé, attrapé) : petit nuage
+      for (const [id, e] of curSnap.map) if (!map.has(id) && e.x > vp.x + vp.w * 0.12 && e.x < vp.x + vp.w * 0.88 && e.y > vp.y + vp.h * 0.12 && e.y < vp.y + vp.h * 0.88) puffs.push({ x: e.x, y: e.y, r: e.r, c: e.c, t0: now });
+    }
+    camPrev = curSnap?.cam ?? null;
+    prevSnap = curSnap; curSnap = { t: now, map, cam: w.cam ? { ...w.cam } : null, dt: prevSnap ? Math.max(30, Math.min(260, now - prevSnap.t)) : 66 };
+  }
+  function lerpEnt(e, k) {
+    if (!e.id || !prevSnap) return e;
+    const p = prevSnap.map.get(e.id); if (!p) return e;
+    const dx = e.x - p.x, dy = e.y - p.y;
+    if (dx * dx + dy * dy > 250 * 250) return e; // téléportation : pas d'interpolation
+    // direction du regard (lissée), conservée à l'arrêt
+    const l = Math.hypot(dx, dy); const d = dirs.get(e.id) || { x: 0, y: 0.3 };
+    if (l > 0.5) { d.x += (dx / l - d.x) * 0.25; d.y += (dy / l - d.y) * 0.25; } dirs.set(e.id, d);
+    return { ...e, x: p.x + dx * k, y: p.y + dy * k, r: p.r + (e.r - p.r) * k };
+  }
+  function frame() {
+    if (!alive) return;
+    raf = requestAnimationFrame(frame);
+    if (document.hidden || !cur) return;
+    draw();
+  }
   function draw() {
-    const w = cur; const cssW = wrap.clientWidth || 600;
+    const w = cur; const t = performance.now();
+    const k = curSnap ? Math.min(1, (t - curSnap.t) / curSnap.dt) : 1;
+    const availW = wrap.clientWidth || 600;
     let viewW, viewH, cx, cy;
-    if (w.cam) { const z = w.cam.zoom || 1; viewW = Math.min(w.w, 1000 / z); viewH = Math.min(w.h, viewW * (isTouch() && innerWidth < 700 ? 0.95 : 0.62)); cx = Math.max(viewW / 2, Math.min(w.w - viewW / 2, w.cam.x)); cy = Math.max(viewH / 2, Math.min(w.h - viewH / 2, w.cam.y)); }
+    let cam = w.cam;
+    if (cam && camPrev && curSnap?.cam) cam = { ...cam, x: camPrev.x + (curSnap.cam.x - camPrev.x) * k, y: camPrev.y + (curSnap.cam.y - camPrev.y) * k, zoom: (camPrev.zoom || 1) + ((curSnap.cam.zoom || 1) - (camPrev.zoom || 1)) * k };
+    if (cam) { const z = cam.zoom || 1; viewW = Math.min(w.w, 1000 / z); viewH = Math.min(w.h, viewW * (isTouch() && innerWidth < 700 ? 0.95 : 0.62)); cx = Math.max(viewW / 2, Math.min(w.w - viewW / 2, cam.x)); cy = Math.max(viewH / 2, Math.min(w.h - viewH / 2, cam.y)); }
     else { viewW = w.w; viewH = w.h; cx = w.w / 2; cy = w.h / 2; }
     vp = { x: cx - viewW / 2, y: cy - viewH / 2, w: viewW, h: viewH };
     const maxH = opts.obs ? innerHeight * 0.78 : innerHeight * 0.7;
-    let cssH = cssW * (viewH / viewW); let cw = cssW; if (cssH > maxH) { cssH = maxH; cw = cssH * (viewW / viewH); }
+    let ch = availW * (viewH / viewW); let cw = availW; if (ch > maxH) { ch = maxH; cw = ch * (viewW / viewH); }
     const dpr = Math.min(2, devicePixelRatio || 1);
-    cv.style.width = cw + 'px'; cv.style.height = cssH + 'px'; cv.style.margin = '0 auto';
-    if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(cssH * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(cssH * dpr); }
+    if (!sized || Math.abs(cw - cssW) > 0.5 || Math.abs(ch - cssH) > 0.5) { cssW = cw; cssH = ch; sized = true; cv.style.width = cw + 'px'; cv.style.height = ch + 'px'; cv.style.margin = '0 auto'; }
+    if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
     const s = cv.width / viewW;
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = cbColor(w.bg) || '#0f1220'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#05060c'; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.setTransform(s, 0, 0, s, -vp.x * s, -vp.y * s);
-    // quadrillage léger
-    ctx.strokeStyle = 'rgba(255,255,255,0.035)'; ctx.lineWidth = 1 / s * 1;
-    for (let x = 0; x <= w.w; x += 100) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, w.h); ctx.stroke(); }
-    for (let y = 0; y <= w.h; y += 100) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w.w, y); ctx.stroke(); }
-    for (const z of w.zones || []) {
-      ctx.fillStyle = cbColor(z.c);
-      if (z.circle) { ctx.beginPath(); ctx.arc(z.x, z.y, z.w, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 3; ctx.stroke(); }
-      else { ctx.fillRect(z.x, z.y, z.w, z.h); }
-      if (z.label) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = `600 ${14}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(z.label, z.circle ? z.x : z.x + z.w / 2, z.circle ? z.y - z.w + 18 : z.y + 18); }
-    }
-    ctx.fillStyle = '#3a4264'; for (const r of w.walls || []) ctx.fillRect(r[0], r[1], r[2], r[3]);
+    drawBackground(ctx, w, w.bg);
+    for (const z of w.zones || []) drawZone(ctx, z, t);
+    if (!w.fog) drawWalls(ctx, w.walls, w.theme);
     if (w.bgKey && w.bgEnts) bgCache.set(w.bgKey, w.bgEnts);
-    const allEnts = w.bgKey ? [...(bgCache.get(w.bgKey) || []), ...w.ents] : w.ents;
-    for (const e of allEnts) {
-      ctx.globalAlpha = e.alpha ?? 1; ctx.fillStyle = fxFill(ctx, cbColor(e.c), e.x, e.y, e.r); ctx.beginPath();
-      const r = e.r;
-      if (e.shape === 'square') ctx.rect(e.x - r, e.y - r, r * 2, r * 2);
-      else if (e.shape === 'diamond') { ctx.moveTo(e.x, e.y - r); ctx.lineTo(e.x + r, e.y); ctx.lineTo(e.x, e.y + r); ctx.lineTo(e.x - r, e.y); ctx.closePath(); }
-      else if (e.shape === 'tri') { ctx.moveTo(e.x, e.y - r); ctx.lineTo(e.x + r, e.y + r * 0.8); ctx.lineTo(e.x - r, e.y + r * 0.8); ctx.closePath(); }
-      else if (e.shape === 'hex') { for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; ctx.lineTo(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r); } ctx.closePath(); }
-      else if (e.shape === 'star') { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5; const rr = i % 2 ? r * 0.45 : r; ctx.lineTo(e.x + Math.cos(a) * rr, e.y + Math.sin(a) * rr); } ctx.closePath(); }
-      else ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
-      ctx.fill();
-      if (e.ring || e.me) { const fx = e.ring?.startsWith?.('fx:'); ctx.strokeStyle = fx ? fxFill(ctx, e.ring) : cbColor(e.ring) || '#fff'; ctx.lineWidth = fx ? 4 : e.me ? 3 : 2.5; if (fx) { ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 12; } ctx.stroke(); ctx.shadowBlur = 0; }
+    const margin = 80;
+    const inView = (e) => e.x + e.r > vp.x - margin && e.x - e.r < vp.x + vp.w + margin && e.y + e.r > vp.y - margin && e.y - e.r < vp.y + vp.h + margin;
+    const bgE = w.bgKey ? bgCache.get(w.bgKey) || [] : [];
+    for (const e of bgE) if (inView(e)) drawEnt(ctx, e, t, s);
+    // ordre de dessin : effets au sol, objets, puis personnages (du haut vers le bas pour la profondeur)
+    const list = w.ents.map((e) => lerpEnt(e, k)).filter(inView);
+    const layer = (e) => (e.alpha != null && e.alpha < 0.6 ? 0 : e.id || e.me ? 2 : 1);
+    list.sort((a, b) => layer(a) - layer(b) || (layer(a) === 2 ? a.y - b.y : 0) || (a.me ? 1 : 0) - (b.me ? 1 : 0));
+    for (const e of list) drawEnt(ctx, e, t, s, e.id ? dirs.get(e.id) : undefined);
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const p = puffs[i]; const a = (t - p.t0) / 450; if (a >= 1) { puffs.splice(i, 1); continue; }
+      ctx.globalAlpha = 1 - a; ctx.strokeStyle = cbColor(p.c) || '#fff'; ctx.lineWidth = 3;
+      for (let j = 0; j < 6; j++) { const an = (j / 6) * Math.PI * 2; const d = p.r * (0.6 + a * 1.4); ctx.beginPath(); ctx.arc(p.x + Math.cos(an) * d, p.y + Math.sin(an) * d, p.r * 0.22 * (1 - a), 0, Math.PI * 2); ctx.stroke(); }
       ctx.globalAlpha = 1;
-      if (e.label) { ctx.font = `600 ${e.me ? 14 : 12}px system-ui`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(e.label, e.x, e.y - r - 6); ctx.fillStyle = e.me ? '#fff' : 'rgba(255,255,255,.85)'; ctx.fillText(e.label, e.x, e.y - r - 6); }
     }
-    if (w.fog) { ctx.fillStyle = 'rgba(3,4,8,.82)'; ctx.beginPath(); ctx.rect(vp.x - 10, vp.y - 10, vp.w + 20, vp.h + 20); ctx.arc(w.fog.x, w.fog.y, w.fog.r, 0, Math.PI * 2, true); ctx.fill('evenodd'); }
+    if (w.fog) {
+      // le halo de vision suit la position interpolée du joueur qu'il entoure
+      let f = w.fog; const src = w.ents.find((e) => e.id && Math.abs(e.x - w.fog.x) < 3 && Math.abs(e.y - w.fog.y) < 3);
+      if (src) { const l = lerpEnt(src, k); f = { x: l.x, y: l.y, r: w.fog.r }; }
+      drawFog(ctx, f, vp);
+      ctx.globalAlpha = 0.55; drawWalls(ctx, w.walls, w.theme); ctx.globalAlpha = 1; // le plan reste lisible dans le noir
+    }
   }
-  return { el, canvas: cv, destroy() { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur); ro.disconnect(); }, update(w) {
+  raf = requestAnimationFrame(frame);
+  return { el, canvas: cv, destroy() { alive = false; cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur); ro.disconnect(); }, update(w) {
+    snap(w);
     const wasMove = cur.move; cur = w; if (wasMove && !w.move) { pressed.clear(); joyVec = { dx: 0, dy: 0 }; lastSent = { dx: 0, dy: 0 }; }
     joy.style.display = w.move && isTouch() ? 'block' : 'none';
     const ks = JSON.stringify(w.keys || []);
     if (ks !== keysSig) { keysSig = ks; keysBox.innerHTML = ''; for (const k of w.keys || []) keysBox.append(h('button', { class: 'btn small', onclick: () => act(k.action) }, h('span', { class: 'kbd' }, k.key.replace('Key', '').replace('ShiftLeft', 'Maj').replace('Space', 'Espace')), ' ', k.label)); if (w.move && !isTouch()) keysBox.append(h('span', { class: 'dim small' }, 'Déplacement : ZQSD / WASD / flèches')); if (w.click) keysBox.append(h('span', { class: 'dim small' }, 'Clic sur la carte pour agir')); }
-    draw();
+    if (document.hidden) draw();
   } };
 }
 

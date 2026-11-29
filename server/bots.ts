@@ -127,9 +127,13 @@ function steer(id: string, w: any, b: BotBrain, rng: () => number): { dx: number
   if (id === 'ascension') return { dx: (rng() - 0.5) * 0.8, dy: -1 };
   if (id === 'tempete') {
     const shelter = (w.zones ?? []).filter((z: any) => !z.circle).reduce((best: any, z: any) => { const d = Math.hypot(z.x + z.w / 2 - me.x, z.y + z.h / 2 - me.y); return !best || d < best.d ? { z, d } : best; }, null);
-    const wood = near(others.filter((e) => e.shape === 'square'));
+    const wood = near(others.filter((e) => e.sprite === 'wood' || e.shape === 'square'));
     if (wood && b.level !== 'facile' && rng() < 0.4) return toward(wood);
     return shelter ? { dx: shelter.z.x + shelter.z.w / 2 - me.x, dy: shelter.z.y + shelter.z.h / 2 - me.y } : wander(b, rng);
+  }
+  if (id === 'donjon') { // le héros fuit monstres et pics, puis va chercher l'or
+    const danger = near(others.filter((e) => (e.sprite === 'mob' && Math.hypot(e.x - me.x, e.y - me.y) < 160) || (e.sprite === 'spikes' && Math.hypot(e.x - me.x, e.y - me.y) < 75)));
+    if (danger && b.level !== 'facile') return away(danger);
   }
   if (id === 'balmasque' || id === 'prophunt' || id === 'possession') return wander(b, rng, 0.35); // se fondre dans la foule
   const goal = near(others.filter((e) => !e.id && e.r >= 5)); // objets à ramasser (étoiles, pièces…)

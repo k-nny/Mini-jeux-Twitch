@@ -26,13 +26,14 @@ const meta = defineMeta({
     principe: 'Le streamer doit survivre 3 minutes dans une arène. Les viewers choisissent un camp : les Bourreaux envoient monstres et pièges, les Anges soignent et protègent. Chaque carte coûte de la mana.',
     streamer: 'Survivre, esquiver et ramasser de l’or. Il voit qui joue quelle carte.', viewers: 'Bourreaux : tuer le streamer. Anges : le maintenir en vie.',
     deroulement: ['Choix du camp (équilibrage automatique si personne ne choisit).', 'Mana : +1 par seconde, 10 au maximum.', 'Fin au bout de 3 minutes ou à la mort du streamer.'],
-    regles: ['Chaque monstre inflige 10 dégâts puis disparaît.', 'Les pics préviennent 1 s à l’avance.', 'Le bouclier annule tous les dégâts pendant 3 s.'],
+    regles: ['Chaque monstre inflige 10 dégâts puis disparaît.', 'Après un coup, le streamer est intouchable 0,7 s.', 'Plus un camp est nombreux, plus la mana de chacun remonte lentement (équilibrage).', 'Les pics préviennent 1 s à l’avance.', 'Le bouclier annule tous les dégâts pendant 3 s.'],
     victoire: 'Streamer vivant à la fin : le streamer et les Anges gagnent. Streamer mort : les Bourreaux gagnent. Le meilleur de chaque camp est mis en avant.', collaboration: 'Les co-streamers rejoignent un camp ; leurs communautés s’affrontent par cartes interposées.',
     astuces: ['Remerciez ou maudissez les joueurs de cartes par leur pseudo.'], technique: 'Adaptation autonome : aucune intégration à un jeu externe (Crowd Control est un service tiers).',
   },
   tutorial: [{ icon: '⚖️', title: 'Choisis ton camp', text: 'Bourreau (le tuer) ou Ange (le sauver).' }, { icon: '🔮', title: 'Mana', text: 'Ta mana remonte de 1 par seconde.' }, { icon: '🃏', title: 'Joue tes cartes', text: 'Clique une carte pour l’utiliser.' }],
 });
 
+let mobSeq = 0;
 const game: Game<S> = {
   meta,
   setup(ctx) {
@@ -48,7 +49,7 @@ const game: Game<S> = {
       if (!c || c.side !== s.side.get(id) || mana < c.cost) return;
       s.mana.set(id, mana - c.cost); s.contrib.set(id, (s.contrib.get(id) ?? 0) + c.cost);
       const h = s.hero, now = ctx.now;
-      if (a.card === 'gobelin') { const p = freeSpot(ctx.rng, [], W, H, 12, [h], 220); s.mobs.push({ x: p.x, y: p.y, r: 12, by: id }); }
+      if (a.card === 'gobelin') { const p = freeSpot(ctx.rng, [], W, H, 12, [h], 220); s.mobs.push({ x: p.x, y: p.y, r: 12, by: id, k: ++mobSeq } as any); }
       if (a.card === 'pics') s.spikes.push({ x: h.x, y: h.y, at: now + 1000, by: id });
       if (a.card === 'tenebres') s.darkUntil = now + 5000;
       if (a.card === 'glu') s.slowUntil = now + 3000;
@@ -61,9 +62,11 @@ const game: Game<S> = {
   },
   tick(s, ctx, dt) {
     const h = s.hero, now = ctx.now;
-    for (const [id, m] of s.mana) s.mana.set(id, Math.min(10, m + ctx.settings.regen * dt));
+    // équilibrage : plus un camp est nombreux, moins chacun recharge vite (la puissance du camp croît en √n)
+    const count = { ange: 0, bourreau: 0 }; for (const sd of s.side.values()) count[sd]++;
+    for (const [id, m] of s.mana) { const n = count[s.side.get(id) ?? 'ange'] || 1; s.mana.set(id, Math.min(10, m + ctx.settings.regen * Math.min(1, 1.6 / Math.sqrt(n + 0.56)) * dt)); }
     moveBody(h, h.dx, h.dy, s.slowUntil > now ? 80 : s.fastUntil > now ? 230 : 160, dt, [], W, H);
-    const hurt = (d: number, by: string) => { if (s.shieldUntil > now) return; h.hp -= d; s.contrib.set(by, (s.contrib.get(by) ?? 0) + d / 5); };
+    const hurt = (d: number, by: string) => { if (s.shieldUntil > now || ((s as any).hurtUntil ?? 0) > now) return; (s as any).hurtUntil = now + 700; h.hp -= d; s.contrib.set(by, (s.contrib.get(by) ?? 0) + d / 5); };
     for (const m of s.mobs) { const d = dist(m, h) || 1; m.x += ((h.x - m.x) / d) * 95 * dt; m.y += ((h.y - m.y) / d) * 95 * dt; }
     s.mobs = s.mobs.filter((m) => { if (dist(m, h) < m.r + h.r) { hurt(10, m.by); return false; } return true; });
     s.spikes = s.spikes.filter((sp) => { if (sp.at <= now) { if (dist(sp, h) < 60) hurt(20, sp.by); return false; } return true; });
@@ -76,8 +79,8 @@ const game: Game<S> = {
   },
   view(s, ctx, v) {
     const h = s.hero; const isHero = v.id === s.heroId; const side = s.side.get(v.id);
-    const ents: Ent[] = [{ x: h.x, y: h.y, r: h.r, c: '#fbbf24', label: nameOf(ctx, s.heroId), ring: s.shieldUntil > ctx.now ? '#38bdf8' : undefined }, ...s.mobs.map((m) => ({ x: m.x, y: m.y, r: m.r, c: '#dc2626', label: '👺' })), ...s.spikes.map((sp) => ({ x: sp.x, y: sp.y, r: 60, c: '#f43f5e', alpha: 0.3, label: '🗡️' })), ...s.coins.map((c) => ({ x: c.x, y: c.y, r: 7, c: '#fde047', shape: 'star' as const }))];
-    const w: Widget[] = [{ t: 'arena', w: W, h: H, ents, bg: '#140d1c', move: isHero, fog: isHero && s.darkUntil > ctx.now ? { x: h.x, y: h.y, r: 120 } : undefined }, { t: 'bar', label: `PV du streamer ${Math.max(0, Math.round(h.hp))}`, value: Math.max(0, h.hp), max: 100, color: '#22c55e' }];
+    const ents: Ent[] = [{ id: 'hero', x: h.x, y: h.y, r: h.r, c: '#fbbf24', sprite: 'hero', label: nameOf(ctx, s.heroId), me: isHero, ring: s.shieldUntil > ctx.now ? '#38bdf8' : undefined }, ...s.mobs.map((m, i) => ({ id: 'mob' + ((m as any).k ?? i), x: m.x, y: m.y, r: m.r, c: '#dc2626', sprite: 'mob' })), ...s.spikes.map((sp) => ({ x: sp.x, y: sp.y, r: 60, c: '#f43f5e', sprite: 'spikes', alpha: 0.95 })), ...s.coins.map((c) => ({ x: c.x, y: c.y, r: 9, c: '#fde047', sprite: 'coin' }))];
+    const w: Widget[] = [{ t: 'arena', w: W, h: H, ents, bg: '#140d1c', theme: 'dungeon', move: isHero, fog: isHero && s.darkUntil > ctx.now ? { x: h.x, y: h.y, r: 120 } : undefined }, { t: 'bar', label: `PV du streamer ${Math.max(0, Math.round(h.hp))}`, value: Math.max(0, h.hp), max: 100, color: '#22c55e' }];
     if (side) {
       const mana = s.mana.get(v.id) ?? 0;
       if (ctx.now < 20_000) w.push({ t: 'buttons', title: 'Ton camp (choix pendant 20 s)', actions: [{ label: '😈 Bourreau', action: { type: 'side', side: 'bourreau' }, style: side === 'bourreau' ? 'danger' : 'ghost' }, { label: '😇 Ange', action: { type: 'side', side: 'ange' }, style: side === 'ange' ? 'primary' : 'ghost' }] });
@@ -89,7 +92,7 @@ const game: Game<S> = {
     w.push({ t: 'log', lines: s.log.slice(0, 6) });
     return { phase: 'jeu', title: isHero ? 'Survis !' : side === 'ange' ? 'Protège le streamer' : side ? 'Abats le streamer' : 'Maître du Donjon', timer: secondsLeft(s.endAt, ctx.now), widgets: w };
   },
-  event(s, ctx, id) { if (id === 'horde') for (let i = 0; i < 4; i++) { const p = freeSpot(ctx.rng, [], W, H, 12, [s.hero], 220); s.mobs.push({ x: p.x, y: p.y, r: 12, by: 'foule' }); } if (id === 'benediction') s.hero.hp = Math.min(100, s.hero.hp + 25); },
+  event(s, ctx, id) { if (id === 'horde') for (let i = 0; i < 4; i++) { const p = freeSpot(ctx.rng, [], W, H, 12, [s.hero], 220); s.mobs.push({ x: p.x, y: p.y, r: 12, by: 'foule', k: ++mobSeq } as any); } if (id === 'benediction') s.hero.hp = Math.min(100, s.hero.hp + 25); },
   leave(s, ctx, id) { s.side.delete(id); s.mana.delete(id); },
 };
 export default game;

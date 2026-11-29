@@ -75,10 +75,11 @@ const game: Game<S> = {
   view(s, ctx, v) {
     const me = s.guests.find((g) => g.id === v.id);
     const hunter = s.hunters.includes(v.id);
-    const ents: Ent[] = s.guests.filter((g) => g.alive).map((g) => ({ id: g.id === v.id ? g.id : undefined, x: g.x, y: g.y, r: g.r, c: '#f9a8d4', me: g.id === v.id, ring: g.id === v.id ? '#fff' : undefined }));
+    const ents: Ent[] = s.guests.map((g, i) => ({ g, i })).filter(({ g }) => g.alive).map(({ g, i }) => ({ id: 'g' + i, x: g.x, y: g.y, r: g.r, c: '#f9a8d4', sprite: 'guest', me: g.id === v.id, ring: g.id === v.id ? '#fff' : undefined }));
+    for (const st of STATUES) ents.push({ x: st.x + st.w / 2, y: st.y + st.h / 2, r: 16, c: '#d6d3d1', sprite: 'statue' });
     const zones = STATUES.map((st, i) => ({ ...st, c: me && me.done < 3 && me.tasks[me.done] === i ? '#facc1566' : '#ffffff12', label: `statue ${i + 1}` }));
     const players = s.guests.filter((g) => !g.npc);
-    const w: any[] = [{ t: 'arena', w: W, h: H, ents, zones, bg: '#1f1020', move: !!me?.alive, click: hunter ? 'click' : undefined }];
+    const w: any[] = [{ t: 'arena', w: W, h: H, ents, zones, bg: '#1f1020', theme: 'ballroom', move: !!me?.alive, click: hunter ? 'click' : undefined }];
     if (me) w.push({ t: 'info', title: 'Ta tournée secrète', tone: 'secret', lines: [me.alive ? me.done >= 3 ? 'Tournée terminée ! Reste discret.' : `Prochaine statue : ${me.tasks[me.done] + 1} (en jaune). Progression ${me.done}/3.` : 'Tu as été démasqué.'] });
     if (hunter) w.push({ t: 'info', title: 'Chasseur', lines: [`Balles : ${'🔴'.repeat(s.shots)}${'⚪'.repeat(3 - s.shots)} — recharge dans ${Math.ceil((s.recharge - ctx.now) / 1000)} s`, 'Clique sur un invité pour tirer.'] });
     w.push({ t: 'scores', title: 'Bal', rows: [{ name: 'Joueurs encore masqués', value: players.filter((g) => g.alive).length }, { name: 'Joueurs démasqués', value: players.filter((g) => !g.alive).length }, { name: 'Invités innocents touchés', value: s.misses }] });

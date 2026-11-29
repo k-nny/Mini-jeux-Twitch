@@ -64,7 +64,7 @@ const game: Game<S> = {
     ctx.participants.filter((p) => !kings.includes(p.id)).forEach((p, i) => factions.set(p.id, keys[(i + Math.floor(ctx.rng() * 4)) % 4]));
     const custom = parseLaws(ctx.content);
     // lois perso du streamer : prioritaires, complétées par les lois de base pour garder 3 propositions variées
-    const s: S = { lawList: custom.length >= 6 ? custom : [...custom, ...LAWS], round: 1, rounds: ctx.settings.rounds, stats: { tresor: 5, peuple: 5, armee: 5, ordre: 5 }, phase: 'vote', phaseEnd: ctx.settings.voteTime * 1000, laws: [], votes: new Map(), nextEvent: 0, vetoUsed: false, vetoed: -1, kings, factions, log: [] };
+    const s: S = { lawList: custom.length >= 6 ? custom : [...custom, ...LAWS], round: 1, rounds: ctx.settings.rounds, stats: { tresor: 6, peuple: 6, armee: 6, ordre: 6 }, phase: 'vote', phaseEnd: ctx.settings.voteTime * 1000, laws: [], votes: new Map(), nextEvent: 0, vetoUsed: false, vetoed: -1, kings, factions, log: [] };
     draw(s, ctx.rng); return s;
   },
   action(s, ctx, id, a) {

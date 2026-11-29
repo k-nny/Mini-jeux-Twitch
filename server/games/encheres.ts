@@ -58,7 +58,10 @@ const game: Game<S> = {
       const scores: Record<string, number> = Object.fromEntries([...s.cash.keys()].map((id) => [id, fortune(s, id)]));
       for (const h of s.hosts) scores[h] = s.commission;
       const best = Math.max(...[...s.cash.keys()].map((id) => scores[id]));
-      const w = [...s.cash.keys()].filter((id) => scores[id] === best);
+      // tout le monde à égalité (personne n'a rien acheté) : pas de vainqueur
+      const tied = [...s.cash.keys()].filter((id) => scores[id] === best);
+      const w = tied.length === s.cash.size && s.cash.size > 1 ? [] : tied;
+      if (!w.length) return ctx.end({ winners: [], scores, label: `Égalité parfaite : personne ne se démarque (fortune ${best}). Commission du commissaire : ${s.commission}.` });
       return ctx.end({ winners: w, scores, label: `${w.map((x) => nameOf(ctx, x)).join(', ')} finit avec une fortune de ${best}. Commission du commissaire : ${s.commission}.` });
     }
     s.li++; s.phase = 'encheres'; s.phaseEnd = ctx.now + ctx.settings.bidTime * 1000; s.bids.clear(); s.expertUsed = false;

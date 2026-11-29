@@ -67,10 +67,10 @@ const game: Game<S> = {
   },
   view(s, ctx, v) {
     const me = s.players.get(v.id);
-    const ents: Ent[] = [...s.players.values()].filter((p) => p.alive).map((p) => ({ id: p.id, x: p.x, y: p.y, r: p.r, c: ctx.participants.find((q) => q.id === p.id)?.isStreamer ? '#f59e0b' : '#fb923c', label: nameOf(ctx, p.id), me: p.id === v.id }));
+    const ents: Ent[] = [...s.players.values()].filter((p) => p.alive).map((p) => ({ id: p.id, x: p.x, y: p.y, r: p.r, c: ctx.participants.find((q) => q.id === p.id)?.isStreamer ? '#f59e0b' : '#fb923c', sprite: 'sumo', label: nameOf(ctx, p.id), me: p.id === v.id }));
     return {
       phase: 'jeu', title: me ? (me.alive ? 'Reste dans le ring !' : 'Éliminé') : 'Sumo Bascule', timer: secondsLeft(s.endAt, ctx.now), banner: s.tiltLabel ? `↘ L’arène penche ${s.tiltLabel}` : undefined,
-      widgets: [{ t: 'arena', w: 900, h: 900, ents, zones: [{ x: C.x, y: C.y, w: s.radius, h: s.radius, c: '#fdba7433', circle: true }], move: !!me?.alive, bg: '#1c120a', keys: me?.alive ? [{ key: 'Space', label: 'Charge', action: { type: 'dash' } }] : [] },
+      widgets: [{ t: 'arena', w: 900, h: 900, ents, zones: [{ x: C.x, y: C.y, w: s.radius, h: s.radius, c: '#fde6b844', circle: true, label: 'Dohyō' }], move: !!me?.alive, bg: '#1c120a', theme: 'sand', keys: me?.alive ? [{ key: 'Space', label: 'Charge', action: { type: 'dash' } }] : [] },
         { t: 'scores', title: 'Éjections', rows: [...s.players.values()].sort((a, b) => Number(b.alive) - Number(a.alive) || b.pushes - a.pushes).slice(0, 10).map((p) => ({ name: nameOf(ctx, p.id), value: `${p.pushes}${p.alive ? '' : ' ☠'}`, me: p.id === v.id, dim: !p.alive })) },
         { t: 'log', lines: s.log.slice(0, 5) }],
     };

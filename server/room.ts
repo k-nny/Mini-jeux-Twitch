@@ -37,6 +37,7 @@ export interface Conn {
   sendRaw?(json: string): void; // envoi d'un message déjà sérialisé
   lastView?: string;
   bgSent?: Set<string>;
+  away?: boolean; // navigue ailleurs sur le site : reste dans la salle, mais ne reçoit plus les images du jeu
 }
 
 // Arrondit les décimales (positions, jauges) pour alléger les messages
@@ -211,7 +212,7 @@ export class Room {
       const m = this.ensureMember(id, existing && !name ? existing.name : name, id.startsWith('p:') ? 'streamer' : 'viewer', existing?.community || comm);
       wasAway = !!existing && m.conns === 0 && Date.now() - m.lastSeen > 3000; c.memberId = m.id; m.conns++; m.lastSeen = Date.now();
     }
-    c.room = this; c.role = role; c.lastView = undefined; c.bgSent = undefined;
+    c.room = this; c.role = role; c.lastView = undefined; c.bgSent = undefined; c.away = false;
     this.conns.add(c);
     this.lastActivity = Date.now();
     if (wasAway && c.memberId && this.status === 'playing' && this.match && this.match.participants.some((p) => p.id === c.memberId)) this.toastTo(c.memberId, 'Reconnecté : tu reprends ta place.');
@@ -253,6 +254,7 @@ export class Room {
   }
 
   sendView(c: Conn) {
+    if (c.away) return;
     if (!this.match) { c.send({ t: 'view', view: null }); return; }
     let view: View | null;
     if (c.role === 'public') view = this.match.lastPublic ?? null;

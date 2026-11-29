@@ -76,7 +76,7 @@ const game: Game<S> = {
   },
   view(s, ctx, v) {
     const me = s.players.get(v.id);
-    const ents: Ent[] = [...s.players.values()].filter((p) => p.state === 'climb').map((p) => ({ id: p.id, x: p.x, y: p.y, r: p.r, c: ctx.participants.find((q) => q.id === p.id)?.isStreamer ? '#f59e0b' : '#f97316', label: nameOf(ctx, p.id), me: p.id === v.id }));
+    const ents: Ent[] = [...s.players.values()].filter((p) => p.state === 'climb').map((p) => ({ id: p.id, x: p.x, y: p.y, r: p.r, c: ctx.participants.find((q) => q.id === p.id)?.isStreamer ? '#f59e0b' : '#f97316', sprite: 'climber', label: nameOf(ctx, p.id), me: p.id === v.id }));
     const zones = [...s.traps.map((t) => ({ x: t.x, y: t.y, w: t.w, h: t.h, c: t.kind === 'boue' ? '#78350f99' : '#a3e63599', label: t.kind })), { x: 0, y: s.lava, w: W, h: H - s.lava + 100, c: '#ef4444aa', label: 'LAVE' }, { x: 0, y: 0, w: W, h: GOAL, c: '#22c55e55', label: 'ARRIVÉE' }];
     const leader = [...s.players.values()].filter((p) => p.state === 'climb').sort((a, b) => a.y - b.y)[0];
     const camY = me && me.state === 'climb' ? me.y : leader?.y ?? H / 2;
@@ -84,7 +84,7 @@ const game: Game<S> = {
     return {
       phase: 'course', title: me ? (me.state === 'climb' ? `Hauteur ${Math.round((H - me.y) / 10)} m` : me.state === 'done' ? `Arrivé ${me.place}e — pose des pièges !` : 'Éliminé — pose des pièges !') : 'Ascension', timer: secondsLeft(s.endAt, ctx.now),
       widgets: [
-        { t: 'arena', w: W, h: H, walls: s.walls, zones, ents, cam: { x: W / 2, y: camY, zoom: 1.1 }, move: me?.state === 'climb', bg: '#1c1410' },
+        { t: 'arena', w: W, h: H, walls: s.walls, zones, ents, cam: { x: W / 2, y: camY, zoom: 1.1 }, move: me?.state === 'climb', bg: '#1c1410', theme: 'rock' },
         ...(placer ? [{ t: 'buttons' as const, title: `Cible : ${s.target.get(v.id) === 'streamer' ? 'le streamer' : 'le meneur'}`, actions: [{ label: 'Poser de la boue', action: { type: 'trap', kind: 'boue' }, disabled: ctx.now < me!.trapCd, style: 'primary' as const }, { label: 'Poser un ressort', action: { type: 'trap', kind: 'ressort' }, disabled: ctx.now < me!.trapCd }, { label: 'Viser le meneur', action: { type: 'target', who: 'leader' }, style: 'ghost' as const }, { label: 'Viser le streamer', action: { type: 'target', who: 'streamer' }, style: 'ghost' as const }] }] : []),
         { t: 'scores', title: 'Course', rows: [...s.players.values()].sort((a, b) => (a.place || 99) - (b.place || 99) || a.best - b.best).slice(0, 12).map((p) => ({ name: nameOf(ctx, p.id), value: p.place ? `🏁 ${p.place}` : p.state === 'out' ? '🌋' : `${Math.round((H - p.y) / 10)} m`, me: p.id === v.id })) },
       ],

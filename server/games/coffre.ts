@@ -16,7 +16,7 @@ const meta = defineMeta({
     principe: 'Un escape game en trois serrures. Les indices sont répartis entre tous les joueurs : chacun ne voit qu’un morceau. Il faut tout mettre en commun dans le chat.',
     streamer: 'Le Gardien voit toutes les solutions et peut révéler un indice au prix de 20 s de chrono. Il anime la panique.', viewers: 'Partager ses indices et ouvrir les trois serrures.',
     deroulement: ['Serrure 1 : chaque joueur connaît un chiffre et sa position.', 'Serrure 2 : chaque joueur voit quelques lettres d’un mot.', 'Serrure 3 : chaque joueur connaît une étape d’une séquence de couleurs.'],
-    regles: ['Une mauvaise réponse retire 10 s.', 'Une erreur dans la séquence de couleurs remet la saisie à zéro.', 'Les énigmes sont générées au hasard à chaque partie.'],
+    regles: ['Une mauvaise réponse retire 10 s (au plus une pénalité toutes les 5 s, pour tout le groupe).', 'Indice du Gardien : −20 s, un toutes les 15 s, impossible sous 40 s restantes.', 'Une erreur dans la séquence de couleurs remet la saisie à zéro.', 'Les énigmes sont générées au hasard à chaque partie.'],
     victoire: 'Les trois serrures ouvertes avant la fin : tout le monde gagne. Sinon, défaite collective.', collaboration: 'Plusieurs communautés réunies : les indices sont répartis entre tous, il faut se parler entre chats.',
     astuces: ['Lisez les indices du chat à voix haute.', 'N’offrez un indice qu’en dernier recours.'], technique: 'Chaque joueur ne reçoit que ses propres fragments ; les solutions restent côté serveur.',
   },
@@ -35,7 +35,8 @@ const game: Game<S> = {
     return { lock: 1, code: Array.from({ length: 4 }, () => String(Math.floor(ctx.rng() * 10))).join(''), word, seq, codeClue: distribute(solvers, 4, ctx.rng), letterClue: distribute(solvers, word.length, ctx.rng), seqClue: distribute(solvers, 6, ctx.rng), entry: [], endAt: ctx.settings.duration * 1000, keepers, solvers, hints: [], log: [], contrib: new Map() };
   },
   action(s, ctx, id, a) {
-    const wrong = () => { s.endAt -= ctx.settings.penalty * 1000; ctx.toast(null, `⛔ Mauvaise réponse : −${ctx.settings.penalty} s`); };
+    // pénalité partagée : au plus une toutes les 5 s (sinon 10 joueurs qui tentent leur chance vident le chrono en quelques secondes)
+    const wrong = () => { const S: any = s; if (ctx.now - (S.lastPenalty ?? -1e9) < 5000) return ctx.toast(id, '⛔ Mauvaise réponse.'); S.lastPenalty = ctx.now; s.endAt -= ctx.settings.penalty * 1000; ctx.toast(null, `⛔ Mauvaise réponse : −${ctx.settings.penalty} s`); };
     const open = (msg: string) => { s.contrib.set(id, (s.contrib.get(id) ?? 0) + 10); s.log.unshift(msg); ctx.toast(null, `🔓 ${msg}`); };
     if (s.solvers.includes(id) && (a.type === 'code' || a.type === 'word')) {
       const last = (s as any).tryAt?.[id] ?? -1e9; if (ctx.now - last < 3000) return ctx.toast(id, 'Attends 3 s entre deux essais.');
@@ -49,7 +50,11 @@ const game: Game<S> = {
         else { s.entry = []; wrong(); }
       }
     }
-    if (s.keepers.includes(id) && a.type === 'hint') { s.endAt -= 20_000; s.hints.push(hintFor(s)); }
+    if (s.keepers.includes(id) && a.type === 'hint') {
+      const S: any = s; if (ctx.now - (S.lastHint ?? -1e9) < 15_000) return ctx.toast(id, 'Un indice toutes les 15 s au maximum.');
+      if (s.endAt - ctx.now < 40_000) return ctx.toast(id, 'Trop peu de temps restant pour un indice payant.');
+      S.lastHint = ctx.now; s.endAt -= 20_000; s.hints.push(hintFor(s));
+    }
   },
   tick(s, ctx) { if (ctx.now >= s.endAt) ctx.end({ winners: [], scores: Object.fromEntries(ctx.participants.map((p) => [p.id, s.contrib.get(p.id) ?? 0])), label: `Le temps est écoulé à la serrure ${s.lock}.` }); },
   view(s, ctx, v) {

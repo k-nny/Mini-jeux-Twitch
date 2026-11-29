@@ -63,7 +63,7 @@ const game: Game<S> & { privateChat: boolean } = {
       if (s.clueRound >= 5 || finders >= guessers) { s.recent.unshift(`Le mot était « ${s.words[s.wi]} » — trouvé par ${finders} joueur(s) et ${s.crowdFound.size} personne(s) de la foule.`); s.phase = 'mot'; s.phaseEnd = ctx.now + 6000; return; }
       s.clueRound++; s.phase = 'indice'; s.phaseEnd = ctx.now + 30_000; return;
     }
-    if (s.wi + 1 >= s.nWords) { const max = Math.max(...Object.values(s.scores)); const w = Object.keys(s.scores).filter((k) => s.scores[k] === max); return ctx.end({ winners: w, scores: s.scores, label: `${w.map((x) => nameOf(ctx, x)).join(', ')} gagne(nt) avec ${max} points.` }); }
+    if (s.wi + 1 >= s.nWords) { const max = Math.max(...Object.values(s.scores)); const w = max > 0 ? Object.keys(s.scores).filter((k) => s.scores[k] === max) : []; if (!w.length) return ctx.end({ winners: [], scores: s.scores, label: 'Aucun mot deviné : personne ne marque de point.' }); return ctx.end({ winners: w, scores: s.scores, label: `${w.map((x) => nameOf(ctx, x)).join(', ')} gagne(nt) avec ${max} points.` }); }
     s.wi++; s.clueRound = 1; s.clues = []; s.found.clear(); s.crowdFound.clear(); s.phase = 'indice'; s.phaseEnd = ctx.now + 30_000; (s as any).extra = [];
   },
   view(s, ctx, v) {

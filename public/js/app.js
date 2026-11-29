@@ -32,8 +32,31 @@ document.addEventListener('click', (e) => { const a = e.target.closest('a[data-l
 window.addEventListener('popstate', route);
 document.getElementById('menuBtn').onclick = () => document.getElementById('nav').classList.toggle('open');
 
+// ---------- Pastille « tu es toujours dans la salle » ----------
+// Changer de page ne fait plus quitter la salle : on garde sa place dans la file et dans la partie.
+const pill = { el: null, room: null };
+function roomPath(j) { return `/salle/${j.code}${j.as === 'manage' ? '/gestion' : j.as === 'streamer' ? '/streamer' : ''}`; }
+function updatePill() {
+  const j = session.lastJoin; const here = j && location.pathname.replace(/\/+$/, '').toUpperCase() === roomPath(j).toUpperCase();
+  if (!j || here || location.pathname.startsWith('/obs/')) { pill.el?.remove(); pill.el = null; return; }
+  const r = pill.room?.code === j.code ? pill.room : null;
+  const g = r ? GAMES.find((x) => x.id === r.gameId) : null;
+  const myTurn = r && r.status === 'playing' && r.me?.playing;
+  const status = !r ? 'connexion…' : myTurn ? 'c’est à toi de jouer !' : r.status === 'playing' ? 'partie en cours' : r.me?.wantsToPlay ? 'tu es dans la file' : 'salle d’attente';
+  const el = h('div', { class: 'room-pill' + (myTurn ? ' hot' : ''), role: 'status' },
+    h('a', { href: roomPath(j), 'data-link': true }, `${g?.icon ?? '🎮'} ${g?.name ?? 'Salle'} · ${j.code} — ${status}`, h('b', {}, ' Revenir')),
+    h('button', { class: 'btn small ghost', title: 'Quitter la salle (tu perds ta place)', onclick: () => { leave(); updatePill(); toast('Tu as quitté la salle.'); } }, '✕'));
+  if (pill.el) pill.el.replaceWith(el); else document.body.append(el);
+  pill.el = el;
+}
+on('room', (m) => { const was = pill.room; pill.room = m.room; if (!pill.el && !session.lastJoin) return;
+  if (pill.el && m.room.status === 'playing' && m.room.me?.playing && !(was?.status === 'playing' && was?.me?.playing)) toast('🎮 Ta partie commence : clique « Revenir » en bas de l’écran.');
+  updatePill(); });
+on('kicked', () => { session.lastJoin = null; updatePill(); });
+
 async function route() {
   if (cleanup) { try { cleanup(); } catch {} cleanup = null; }
+  queueMicrotask(updatePill);
   const p = location.pathname.replace(/\/+$/, '') || '/';
   const q = new URLSearchParams(location.search);
   document.body.classList.remove('obs'); app.className = '';

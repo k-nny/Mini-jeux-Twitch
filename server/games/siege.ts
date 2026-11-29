@@ -86,10 +86,10 @@ const game: Game<S> = {
   },
   view(s, ctx, v) {
     const ents: Ent[] = [];
-    SLOTS.forEach((sp, i) => { const t = s.towers.find((x) => x.slot === i); ents.push(t ? { x: sp.x, y: sp.y, r: 14 + t.lvl * 2, c: TOWERS[t.kind].c, shape: 'square', label: `${TOWERS[t.kind].label} ${t.lvl}` } : { x: sp.x, y: sp.y, r: 10, c: '#334155', shape: 'square', label: `${i + 1}`, alpha: 0.6 }); });
-    for (const u of s.units) ents.push({ x: u.x, y: LANES[u.lane], r: u.kind === 'boss' ? 22 : u.kind === 'tank' ? 13 : 9, c: UNITS[u.kind].c, ring: u.owner === v.id ? '#fff' : undefined, alpha: 0.4 + 0.6 * (u.hp / u.max) });
+    SLOTS.forEach((sp, i) => { const t = s.towers.find((x) => x.slot === i); ents.push(t ? { x: sp.x, y: sp.y, r: 15 + t.lvl * 2, c: TOWERS[t.kind].c, sprite: 'tower', label: `${TOWERS[t.kind].label} ${t.lvl}` } : { x: sp.x, y: sp.y, r: 12, c: '#334155', sprite: 'slot', label: `${i + 1}` }); });
+    for (const u of s.units) ents.push({ id: 'u' + u.id, sprite: 'mob', x: u.x, y: LANES[u.lane], r: u.kind === 'boss' ? 22 : u.kind === 'tank' ? 13 : 9, c: UNITS[u.kind].c, ring: u.owner === v.id ? '#fff' : undefined, alpha: 0.4 + 0.6 * (u.hp / u.max) });
     const zones = [...LANES.map((y, i) => ({ x: 60, y: y - 26, w: W - 60, h: 52, c: '#ffffff08', label: `voie ${i + 1}` })), { x: 0, y: 0, w: 60, h: H, c: '#38bdf833', label: 'château' }];
-    const w: Widget[] = [{ t: 'arena', w: W, h: H, ents, zones, bg: '#16121a' }, { t: 'bar', label: `Château ${Math.max(0, s.hp)}/${s.maxHp} PV`, value: Math.max(0, s.hp), max: s.maxHp, color: '#38bdf8' }];
+    const w: Widget[] = [{ t: 'arena', w: W, h: H, ents, zones, bg: '#16121a', theme: 'grass' }, { t: 'bar', label: `Château ${Math.max(0, s.hp)}/${s.maxHp} PV`, value: Math.max(0, s.hp), max: s.maxHp, color: '#38bdf8' }];
     if (s.defenders.includes(v.id)) {
       w.push(info([`Or : ${s.gold} · Unités détruites : ${s.kills}`], 'Trésorerie'));
       const kinds = Object.entries(TOWERS);
