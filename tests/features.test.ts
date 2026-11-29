@@ -173,14 +173,16 @@ describe('Connexion Twitch (API simulée) : écriture dans le chat, vérificatio
     assert.equal(back, 'https://site.example/tableau-de-bord?twitch=ok');
     assert.equal(P.p.store.twitchAuth(P.p.store.profileById(host.profile.id)!).login, 'kennyk');
     assert.equal(await P.p.twitchCallback('CODE', state), 'https://site.example/parametres?twitch=expire', 'un état ne sert qu’une fois');
+    room.openAnnouncedAt = 0; room.announceOpen();
     room.startMatch();
     const w = room.match!.participants.find((p) => p.id.startsWith('v:'))!;
     tw.expire();
     room.match!.ctx.end({ winners: [w.id], scores: {}, label: 'Victoire au ring' });
     await new Promise((r) => setTimeout(r, 2600));
     const sent = tw.calls.filter((c) => c.url.endsWith('/helix/chat/messages') && c.method === 'POST').map((c) => c.body.message);
-    assert.ok(sent.some((m) => /commence sur Brouhaha.*https:\/\/site\.example\/salle\//.test(m)), sent.join(' | '));
-    assert.ok(sent.some((m) => m.includes('🏆 Sumo') && m.includes(w.name)), sent.join(' | '));
+    assert.ok(sent.some((m) => /ouvre une partie de .*Sumo.*https:\/\/site\.example\/salle\/[A-Z0-9]{6}.*Je veux jouer/.test(m)), 'annonce d’ouverture avec le lien : ' + sent.join(' | '));
+    assert.ok(sent.some((m) => /C’est parti pour .*Sumo/.test(m)), sent.join(' | '));
+    assert.ok(sent.some((m) => m.includes('Sumo Bascule —') && m.includes(w.name) && m.includes('Victoire au ring')), sent.join(' | '));
     assert.ok(tw.calls.some((c) => c.url.includes('oauth2/token') && c.body.grant_type === 'refresh_token'), 'jeton renouvelé');
   });
   test('statut vérifié par l’API : abonné et modérateur', async () => {
@@ -201,7 +203,7 @@ describe('Connexion Twitch (API simulée) : écriture dans le chat, vérificatio
     const ok = hm.req('profile.settings', { settings: { discordWebhook: 'https://discord.com/api/webhooks/123/abc-DEF' } }).ok;
     assert.equal(ok.hasDiscord, true); assert.ok(!ok.discordWebhook.includes('abc-DEF'), 'le jeton du webhook n’est jamais renvoyé au navigateur');
     room.startMatch();
-    assert.ok(posts.some((x) => x.url.startsWith('https://discord.com/api/webhooks/123/') && /commence sur Brouhaha/.test(x.body.content)));
+    assert.ok(posts.some((x) => x.url.startsWith('https://discord.com/api/webhooks/123/') && /C’est parti pour/.test(x.body.content)));
   });
 });
 

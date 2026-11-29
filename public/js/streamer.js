@@ -24,7 +24,7 @@ export async function streamerSections(box, p) {
 
   const chk = (k, label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st[k], onchange: (e) => save({ [k]: e.target.checked }) }), label);
   const ann = h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '📣 Annonces et soutiens'),
-    chk('announceStart', 'Annoncer le début des parties (avec le lien pour jouer)'), chk('announceWinners', 'Annoncer les gagnants à chaque fin de partie et le podium des soirées'),
+    chk('announceStart', 'Annoncer l’ouverture de la salle (avec le lien pour rejoindre) et le lancement des parties'), chk('announceWinners', 'Annoncer les gagnants à chaque fin de partie et le podium des soirées'),
     chk('twitchEvents', 'Abonnements, bits et raids : XP pour la personne, bandeau sur le stream et événement en jeu'),
     h('p', { class: 'small dim' }, 'Annonces envoyées dans le chat Twitch (si connecté) et sur Discord (si configuré). Barème : abonnement 150 XP, abonnement offert 75 XP chacun, 50 XP par tranche de 100 bits.'));
   const hook = h('input', { placeholder: st.hasDiscord ? st.discordWebhook : 'https://discord.com/api/webhooks/…' });

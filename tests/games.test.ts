@@ -296,3 +296,18 @@ describe('Revue du gameplay (novembre 2026)', () => {
     assert.ok(props.every((e: any) => /^o\d+$/.test(e.id) && !e.label));
   });
 });
+
+describe('Messages de lancement et de victoire', () => {
+  test('chaque jeu a sa phrase de victoire drôle (avec et sans gagnant)', async () => {
+    const { winQuip, openLine, startLine } = await import('../server/messages.ts');
+    const { GAMES } = await import('../server/games/index.ts');
+    for (const g of GAMES) {
+      const w = winQuip(g.meta.id, ['Luna', 'Tom', 'Zoé'], 'Kenny', () => 0.3);
+      assert.ok(w.includes('Luna, Tom et Zoé') && !w.includes('{'), `${g.meta.id} : ${w}`);
+      assert.ok(winQuip(g.meta.id, [], 'Kenny').length > 10 && !winQuip(g.meta.id, [], 'Kenny').includes('{'));
+    }
+    assert.match(winQuip('arene', ['Luna'], 'Kenny', () => 0), /Luna a la plus grosse/);
+    assert.match(openLine('🟢', 'Arène .io', 'Kenny', 'Mange.', 'https://x.app/salle/ABCDEF', 'ABCDEF'), /Kenny ouvre une partie .*https:\/\/x\.app\/salle\/ABCDEF.*Je veux jouer/);
+    assert.match(startLine('🟢', 'Arène .io', 5, ['!play : ajouter']), /C’est parti .*5 joueurs.*!play/);
+  });
+});

@@ -42,7 +42,7 @@
  {
   "test": "clip : vidéo WebM téléchargée",
   "ok": true,
-  "detail": "586 Ko"
+  "detail": "304 Ko"
  },
  {
   "test": "mode soirée : programme affiché, premier jeu lancé",

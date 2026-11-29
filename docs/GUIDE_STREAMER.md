@@ -67,6 +67,12 @@ Le vocal est **facultatif** : aucun jeu ne nécessite de micro, tout se joue ave
 - Le vocal n’est **jamais** capturé par l’écran OBS. Chaque joueur entend au plus 8 personnes à la fois (connexions directes entre navigateurs, sans serveur audio).
 - Sans relais TURN configuré sur le serveur, environ 10 à 20 % des joueurs (4G, réseau d’entreprise) n’arrivent pas à se connecter.
 
+## 8 bis. Jouer depuis la gestion, plein écran, annonces
+
+- Si tu joues la partie (chasseur, gardien, héros…), ton écran de jeu privé apparaît en haut de la page de gestion : tu joues directement de là. Ne capture jamais cette page dans OBS : utilise ton lien OBS.
+- Bouton ⛶ ou touche F : plein écran ; Échap pour revenir.
+- Annonces dans ton chat Twitch (si ton compte est connecté) : dès la création de la salle avec le lien pour rejoindre, au lancement, puis une phrase drôle avec les gagnants. Réglable dans le tableau de bord.
+
 ## 9. Soirées, bots, compte à rebours, clips
 
 - **Mode soirée** (onglet Partie) : choisis 2 à 10 jeux. Le score se cumule (10 points pour le vainqueur, au moins 2 points de participation) et le jeu suivant démarre tout seul au bout de 20 s (réglable). Un podium final s’affiche sur le stream.

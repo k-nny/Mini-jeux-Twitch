@@ -2,193 +2,193 @@
  "arene": {
   "file": "arene.mp4",
   "poster": "arene.jpg",
-  "seconds": 47.0,
+  "seconds": 45.9,
   "speed": 1
  },
  "ascension": {
   "file": "ascension.mp4",
   "poster": "ascension.jpg",
-  "seconds": 34.0,
+  "seconds": 35.8,
   "speed": 1
  },
  "balmasque": {
   "file": "balmasque.mp4",
   "poster": "balmasque.jpg",
-  "seconds": 47.1,
+  "seconds": 46.0,
   "speed": 1
  },
  "billes": {
   "file": "billes.mp4",
   "poster": "billes.jpg",
-  "seconds": 26.4,
+  "seconds": 32.8,
   "speed": 1
  },
  "coffre": {
   "file": "coffre.mp4",
   "poster": "coffre.jpg",
-  "seconds": 17.5,
+  "seconds": 19.9,
   "speed": 2
  },
  "colonie": {
   "file": "colonie.mp4",
   "poster": "colonie.jpg",
-  "seconds": 17.7,
+  "seconds": 19.8,
   "speed": 5
  },
  "contagion": {
   "file": "contagion.mp4",
   "poster": "contagion.jpg",
-  "seconds": 28.1,
+  "seconds": 33.0,
   "speed": 1
  },
  "convoi": {
   "file": "convoi.mp4",
   "poster": "convoi.jpg",
-  "seconds": 12.7,
+  "seconds": 14.8,
   "speed": 5
  },
  "derniermot": {
   "file": "derniermot.mp4",
   "poster": "derniermot.jpg",
-  "seconds": 17.9,
+  "seconds": 18.2,
   "speed": 5
  },
  "donjon": {
   "file": "donjon.mp4",
   "poster": "donjon.jpg",
-  "seconds": 31.9,
+  "seconds": 32.2,
   "speed": 1
  },
  "effraction": {
   "file": "effraction.mp4",
   "poster": "effraction.jpg",
-  "seconds": 34.4,
+  "seconds": 37.9,
   "speed": 1
  },
  "encheres": {
   "file": "encheres.mp4",
   "poster": "encheres.jpg",
-  "seconds": 18.9,
+  "seconds": 18.6,
   "speed": 5
  },
  "expedition": {
   "file": "expedition.mp4",
   "poster": "expedition.jpg",
-  "seconds": 18.2,
+  "seconds": 17.6,
   "speed": 5
  },
  "fresque": {
   "file": "fresque.mp4",
   "poster": "fresque.jpg",
-  "seconds": 21.8,
+  "seconds": 22.2,
   "speed": 5
  },
  "guerre": {
   "file": "guerre.mp4",
   "poster": "guerre.jpg",
-  "seconds": 18.0,
+  "seconds": 17.9,
   "speed": 5
  },
  "labyrinthe": {
   "file": "labyrinthe.mp4",
   "poster": "labyrinthe.jpg",
-  "seconds": 17.3,
+  "seconds": 17.5,
   "speed": 5
  },
  "marche": {
   "file": "marche.mp4",
   "poster": "marche.jpg",
-  "seconds": 17.2,
+  "seconds": 17.5,
   "speed": 2
  },
  "menteur": {
   "file": "menteur.mp4",
   "poster": "menteur.jpg",
-  "seconds": 17.1,
+  "seconds": 17.5,
   "speed": 5
  },
  "mutinerie": {
   "file": "mutinerie.mp4",
   "poster": "mutinerie.jpg",
-  "seconds": 16.0,
+  "seconds": 16.2,
   "speed": 5
  },
  "oie": {
   "file": "oie.mp4",
   "poster": "oie.jpg",
-  "seconds": 8.8,
+  "seconds": 10.9,
   "speed": 5
  },
  "oracle": {
   "file": "oracle.mp4",
   "poster": "oracle.jpg",
-  "seconds": 17.8,
+  "seconds": 19.2,
   "speed": 5
  },
  "possession": {
   "file": "possession.mp4",
   "poster": "possession.jpg",
-  "seconds": 29.2,
+  "seconds": 31.2,
   "speed": 1
  },
  "proces": {
   "file": "proces.mp4",
   "poster": "proces.jpg",
-  "seconds": 12.1,
+  "seconds": 12.3,
   "speed": 2
  },
  "prophunt": {
   "file": "prophunt.mp4",
   "poster": "prophunt.jpg",
-  "seconds": 32.6,
+  "seconds": 36.8,
   "speed": 1
  },
  "quiz": {
   "file": "quiz.mp4",
   "poster": "quiz.jpg",
-  "seconds": 16.8,
+  "seconds": 18.0,
   "speed": 2
  },
  "radio": {
   "file": "radio.mp4",
   "poster": "radio.jpg",
-  "seconds": 19.4,
+  "seconds": 17.6,
   "speed": 5
  },
  "royaume": {
   "file": "royaume.mp4",
   "poster": "royaume.jpg",
-  "seconds": 11.2,
+  "seconds": 7.8,
   "speed": 5
  },
  "siege": {
   "file": "siege.mp4",
   "poster": "siege.jpg",
-  "seconds": 33.8,
+  "seconds": 34.1,
   "speed": 1
  },
  "sumo": {
   "file": "sumo.mp4",
   "poster": "sumo.jpg",
-  "seconds": 9.8,
+  "seconds": 16.1,
   "speed": 1
  },
  "synchro": {
   "file": "synchro.mp4",
   "poster": "synchro.jpg",
-  "seconds": 23.8,
+  "seconds": 25.4,
   "speed": 1
  },
  "tempete": {
   "file": "tempete.mp4",
   "poster": "tempete.jpg",
-  "seconds": 29.2,
+  "seconds": 31.5,
   "speed": 1
  },
  "traitre": {
   "file": "traitre.mp4",
   "poster": "traitre.jpg",
-  "seconds": 13.6,
+  "seconds": 10.3,
   "speed": 2
  }
 }

@@ -3,6 +3,7 @@ import type { Game, Ctx, Participant, Result, Viewer, View, Action } from './gam
 import { seededRng, shuffle } from './games/lib.ts';
 import type { Profile } from './db.ts';
 import { filterText } from './moderation.ts';
+import { winQuip, startLine, openLine } from './messages.ts';
 import { policyVoice, voiceModeOf, MAX_PEERS, type VoiceSpec } from './voice-policy.ts';
 import { COSMETIC_GAMES, titleLabel, type Look } from './progress.ts';
 import { newBrain, think, endChat, BOT_NAMES, BOT_LEVELS, type BotBrain, type BotLevel } from './bots.ts';
@@ -88,7 +89,8 @@ export interface Hub {
   onRoomChanged(room: Room): void;
   capacityStats(): any;
   lookOf?(memberId: string): Look | undefined;
-  announce?(room: Room, kind: 'start' | 'winners' | 'series' | 'raid' | 'support', text: string): void;
+  announce?(room: Room, kind: 'open' | 'start' | 'winners' | 'series' | 'raid' | 'support', text: string): void;
+  frontUrl?(): string;
   contentFor?(room: Room): string[] | undefined;
   bandwidth?: { eco(): boolean; blockRealtime(): boolean };
   seriesPodium?(room: Room, ids: string[]): void;
@@ -235,9 +237,10 @@ export class Room {
   viewerFor(c: Conn): Viewer {
     const m = this.match;
     if (c.role === 'public') return { kind: 'public', id: '' };
-    if (c.role === 'manage') return { kind: 'mod', id: c.memberId ?? '' };
-    if (!m) return { kind: 'crowd', id: c.memberId ?? '' };
+    if (!m) return c.role === 'manage' ? { kind: 'mod', id: c.memberId ?? '' } : { kind: 'crowd', id: c.memberId ?? '' };
     const isPart = !!c.memberId && m.participants.some((p) => p.id === c.memberId) && !m.left.has(c.memberId);
+    // un streamer qui joue peut le faire depuis la page de gestion (son écran privé y est intégré)
+    if (c.role === 'manage') return isPart && c.profile ? { kind: 'streamer', id: c.memberId! } : { kind: 'mod', id: c.memberId ?? '' };
     if (c.role === 'streamer') {
       if (isPart) return { kind: 'streamer', id: c.memberId! };
       // co-streamer spectateur : vue privée du principal seulement avec la permission
@@ -364,7 +367,7 @@ export class Room {
       bans: manage ? [...this.bans] : undefined,
       chat: visibleChat,
       crowd: { vote: this.crowd.vote ? { options: this.crowd.vote.options.map((o, i) => ({ ...o, count: [...this.crowd.vote!.votes.values()].filter((x) => x === i).length })), endsIn: Math.max(0, Math.ceil((this.crowd.vote.endsAt - Date.now()) / 1000)), mine: c.memberId ? this.crowd.vote.votes.get(c.memberId) : undefined } : null, betsOpen: this.crowd.betsOpen, myBet: c.memberId ? this.crowd.bets.get(c.memberId) : undefined, betTotals: this.betTotals(), lastPayout: this.crowd.lastPayout },
-      result: this.match?.result ? { label: this.match.result.label, winners: this.match.result.winners.map((id) => this.match!.participants.find((p) => p.id === id)?.name ?? id), scores: Object.entries(this.match.result.scores).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([id, s]) => ({ name: this.match!.participants.find((p) => p.id === id)?.name ?? id, community: this.match!.participants.find((p) => p.id === id)?.community, score: s })) } : null,
+      result: this.match?.result ? { quip: (this.match.result as any).quip, label: this.match.result.label, winners: this.match.result.winners.map((id) => this.match!.participants.find((p) => p.id === id)?.name ?? id), scores: Object.entries(this.match.result.scores).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([id, s]) => ({ name: this.match!.participants.find((p) => p.id === id)?.name ?? id, community: this.match!.participants.find((p) => p.id === id)?.community, score: s })) } : null,
       history: this.history.slice(-10),
       voice: { enabled: this.hub.config.voiceEnabled && this.roomSettings.voice, mode: voiceModeOf(this.gameId, !!this.game.voice) },
       capacity: manage ? this.hub.capacityStats() : undefined,
@@ -508,7 +511,7 @@ export class Room {
     this.nextAt = 0; this.lastXp = undefined; this.crowdActive.clear();
     if (this.series) this.series.autoAt = undefined;
     this.system(`Partie de ${meta.name} lancée avec ${participants.length} participants${botParts.length ? ` (dont ${botParts.length} bot${botParts.length > 1 ? 's' : ''}, niveau ${this.roomSettings.botLevel})` : ''}.`);
-    this.hub.announce?.(this, 'start', `🎮 ${meta.name} commence sur Brouhaha avec ${participants.length} joueurs${this.series ? ` (soirée : jeu ${this.series.idx + 1}/${this.series.games.length})` : ''} ! Code de la salle : ${this.code}`);
+    this.hub.announce?.(this, 'start', startLine(meta.icon, meta.name, participants.length, meta.chatCommands ?? [], this.series ? `soirée : jeu ${this.series.idx + 1}/${this.series.games.length}` : undefined));
     this.markRoom(); this.flushRoom(); this.broadcastViews(); // l'état de la salle part avant la première vue
     return null;
   }
@@ -545,7 +548,10 @@ export class Room {
     const crowd = [...this.crowdActive].filter((id) => !m.participants.some((p) => p.id === id));
     if (crowd.length) { this.hub.crowdXp?.(this, crowd); for (const id of crowd) this.toastTo(id, '+5 XP de participation (foule)'); }
     const winnerNames = r.winners.map((id) => { const mem = this.members.get(id); const p = m.participants.find((q) => q.id === id); return `${mem ? iconsOf(mem) : ''}${p?.name ?? id}`; });
-    this.hub.announce?.(this, 'winners', `🏆 ${m.game.meta.name} : ${winnerNames.length ? `victoire de ${winnerNames.slice(0, 6).join(', ')}${winnerNames.length > 6 ? ` et ${winnerNames.length - 6} autres` : ''}` : 'aucun gagnant'} — ${r.label}`);
+    const plain = r.winners.map((id) => m.participants.find((q) => q.id === id)?.name ?? id);
+    (r as any).quip = winQuip(this.gameId, plain, this.host.name);
+    this.system((r as any).quip);
+    this.hub.announce?.(this, 'winners', `${m.game.meta.icon} ${m.game.meta.name} — ${winQuip(this.gameId, winnerNames, this.host.name)} (${r.label})`.slice(0, 480));
     if (this.series && !this.series.done) this.seriesScore(r);
     for (const b of this.bots.values()) { const t = endChat(b.level, r.winners.includes(b.id), b.rng); const p = m.participants.find((q) => q.id === b.id); if (t && p) this.pushChat({ id: ++this.chatSeq, from: b.id, name: p.name, community: p.community, text: t, at: Date.now(), scope: 'all' }); }
     this.markRoom(); this.flushRoom(); this.broadcastViews();
@@ -705,7 +711,7 @@ export class Room {
         case 'room.game': {
           need('settings'); if (this.status === 'playing') return 'Impossible pendant une partie.';
           if (!this.hub.games.has(msg.gameId)) return 'Jeu inconnu.';
-          this.gameId = msg.gameId; this.match = undefined; this.status = 'lobby'; this.resetSettings(); this.markRoom(); for (const x of this.conns) this.sendView(x); return null;
+          this.gameId = msg.gameId; this.match = undefined; this.status = 'lobby'; this.resetSettings(); this.markRoom(); for (const x of this.conns) this.sendView(x); this.announceOpen(); return null;
         }
         case 'room.settings': {
           need('settings');
@@ -798,7 +804,7 @@ export class Room {
         case 'game': {
           const m = this.match; if (!m || this.status !== 'playing' || this.paused) return null;
           if (!c.memberId || !m.participants.some((p) => p.id === c.memberId) || m.left.has(c.memberId)) return null;
-          if (c.role === 'manage') return null;
+          if (c.role === 'manage' && !c.profile) return null; // modérateurs : jamais d'action de jeu
           const a = msg.action as Action; if (!a || typeof a.type !== 'string') return null;
           try { m.game.action(m.state, m.ctx, c.memberId, a); } catch (e) { console.error('action error', this.gameId, e); }
           this.flushToasts();
@@ -904,6 +910,13 @@ export class Room {
     const table = same.slice(t * size, t * size + size).filter((x) => x !== id);
     return { channel: same.length > size ? `${spec.channel}#${t + 1}` : spec.channel, peers: table.map((x) => ({ id: x, gain: 1 })) };
   }
+  /** Annonce « salle ouverte, venez jouer » dans le chat (création de la salle, changement de jeu). */
+  announceOpen() {
+    const now = Date.now(); if (now - this.openAnnouncedAt < 45_000) return; this.openAnnouncedAt = now;
+    const meta = this.game.meta; const front = this.hub.frontUrl?.() ?? '';
+    this.hub.announce?.(this, 'open', openLine(meta.icon, meta.name, this.host.name, meta.tagline, front ? `${front}/salle/${this.code}` : '', this.code));
+  }
+  openAnnouncedAt = 0;
   voicePeersOf(id: string): { channel: string; peers: { id: string; gain: number; name: string }[] } {
     const me = this.members.get(id);
     if (!me || !me.voiceOn || me.mutedVoice) return { channel: 'off', peers: [] };

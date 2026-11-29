@@ -387,14 +387,15 @@ export class Platform implements Hub {
       this.twitchApi.badgesOf(auth, this.saver(room.host.id), v.twitchId).then((b) => { mem.badges = [...new Set([...mem.badges, ...b])]; room.markRoom(); }).catch(() => {});
     }
   }
-  announce(room: Room, kind: 'start' | 'winners' | 'series' | 'raid' | 'support', text: string) {
-    const front = (this.config.frontUrl || '').replace(/\/+$/, '');
+  frontUrl() { return (this.config.frontUrl || '').replace(/\/+$/, ''); }
+  announce(room: Room, kind: 'open' | 'start' | 'winners' | 'series' | 'raid' | 'support', text: string) {
+    const front = this.frontUrl();
     const link = front ? ` ${front}/salle/${room.code}` : '';
     for (const p of room.streamerProfiles()) {
       const st = this.store.streamerSettings(p);
-      const wanted = kind === 'start' || kind === 'raid' ? st.announceStart : st.announceWinners;
+      const wanted = kind === 'start' || kind === 'raid' || kind === 'open' ? st.announceStart : st.announceWinners;
       if (!wanted) continue;
-      const msg = kind === 'start' || kind === 'raid' ? text + link : text;
+      const msg = kind === 'raid' ? text + link : text; // « open » contient déjà le lien ; « start » n'en a plus besoin
       const auth = this.store.twitchAuth(p);
       if (auth && this.twitchApi) this.twitchApi.announce(auth, this.saver(p.id), msg, st.useBot ? this.twitchBot()?.id : undefined);
       if (st.discordWebhook && kind !== 'raid' && kind !== 'support') this.discord(st.discordWebhook, msg);
@@ -454,6 +455,7 @@ export class Platform implements Hub {
     this.currentRoom.set(profile.id, room.code);
     this.rebindObs(profile.id);
     this.refreshChats();
+    room.announceOpen();
     return room;
   }
   closeRoom(r: Room, reason: string) {

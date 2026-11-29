@@ -39,7 +39,7 @@ const game: Game<S> = {
     const g = s.guests.find((x) => x.id === id && !x.npc);
     if (g && g.alive && a.type === 'input') { const i = readInput(a); g.dx = i.dx; g.dy = i.dy; return; }
     if (s.hunters.includes(id) && a.type === 'click' && s.shots > 0) {
-      const target = s.guests.filter((x) => x.alive && dist(x, { x: a.x, y: a.y }) < 22).sort((p, q) => dist(p, a as any) - dist(q, a as any))[0];
+      const target = s.guests.filter((x) => x.alive && dist(x, { x: a.x, y: a.y }) < 30).sort((p, q) => dist(p, a as any) - dist(q, a as any))[0];
       if (!target) return;
       s.shots--;
       if (target.npc) { target.alive = false; s.misses++; s.panicUntil = ctx.now + 3000; s.log.unshift('🎯 Raté : un invité innocent…'); ctx.toast(null, '😱 Un invité innocent est touché ! Panique !'); }

@@ -14,6 +14,22 @@ export function createGameView(container, opts) {
   const title = h('div', { class: 'title' });
   const timer = h('div', { class: 'timer hidden' });
   head.append(title, timer);
+  // plein écran (vrai plein écran du navigateur, ou plein écran « fenêtre » sur iPhone qui ne le permet pas)
+  if (!opts.obs && !opts.compact) {
+    const fsBtn = h('button', { class: 'btn small ghost fs-btn', type: 'button', title: 'Plein écran (F)', 'aria-label': 'Plein écran' }, '⛶');
+    const isFs = () => root.classList.contains('fs');
+    const setFs = async (on) => {
+      if (on) { root.classList.add('fs'); document.body.classList.add('has-fs'); try { const de = document.documentElement; if (de.requestFullscreen && !document.fullscreenElement) await de.requestFullscreen({ navigationUI: 'hide' }); } catch {} /* tout le document : les notifications restent visibles */ }
+      else { root.classList.remove('fs'); document.body.classList.remove('has-fs'); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch {} }
+      fsBtn.textContent = on ? '✕' : '⛶'; fsBtn.title = on ? 'Quitter le plein écran (Échap)' : 'Plein écran (F)';
+    };
+    fsBtn.onclick = () => setFs(!isFs());
+    const onFsChange = () => { if (!document.fullscreenElement && isFs()) setFs(false); };
+    const onKey = (e) => { if (e.code === 'KeyF' && !typing() && !e.repeat && !e.ctrlKey && !e.metaKey) { e.preventDefault(); setFs(!isFs()); } else if (e.code === 'Escape' && isFs()) setFs(false); };
+    document.addEventListener('fullscreenchange', onFsChange); window.addEventListener('keydown', onKey);
+    root._fsOff = () => { document.removeEventListener('fullscreenchange', onFsChange); window.removeEventListener('keydown', onKey); if (isFs()) setFs(false); };
+    head.append(fsBtn);
+  }
   const banner = h('div', { class: 'banner hidden' });
   const grid = h('div', { class: 'widgets' });
   root.append(head, banner, grid);
@@ -34,7 +50,7 @@ export function createGameView(container, opts) {
     // le premier bloc d'information (question, consigne, situation) est mis en avant
     inst.forEach((x, i) => x.el.classList.toggle('lead', i === 0 && view.widgets[0].t === 'info' && !view.widgets[0].tone));
   }
-  return { update, canvas: () => inst.find((i) => i.canvas)?.canvas, destroy() { for (const i of inst) i.destroy?.(); root.remove(); } };
+  return { update, canvas: () => inst.find((i) => i.canvas)?.canvas, destroy() { root._fsOff?.(); for (const i of inst) i.destroy?.(); root.remove(); } };
 }
 
 function cache() { let last = ''; return (w, fn) => { const k = JSON.stringify(w); if (k === last) return; last = k; fn(); }; }
@@ -184,12 +200,16 @@ function arenaWidget(w0, act, opts) {
     if (cam) { const z = cam.zoom || 1; viewW = Math.min(w.w, 1000 / z); viewH = Math.min(w.h, viewW * (isTouch() && innerWidth < 700 ? 0.95 : 0.62)); cx = Math.max(viewW / 2, Math.min(w.w - viewW / 2, cam.x)); cy = Math.max(viewH / 2, Math.min(w.h - viewH / 2, cam.y)); }
     else { viewW = w.w; viewH = w.h; cx = w.w / 2; cy = w.h / 2; }
     vp = { x: cx - viewW / 2, y: cy - viewH / 2, w: viewW, h: viewH };
-    const maxH = opts.obs ? innerHeight * 0.78 : innerHeight * 0.7;
+    // hauteur disponible : tout ce qui reste sous le canevas en plein écran et sur OBS, 70 % de l'écran sinon
+    const fs = !!wrap.closest('.gview.fs');
+    const top = wrap.getBoundingClientRect().top;
+    const maxH = Math.max(220, fs || opts.obs ? innerHeight - Math.max(0, top) - (fs ? 70 : 16) : innerHeight * 0.7);
     let ch = availW * (viewH / viewW); let cw = availW; if (ch > maxH) { ch = maxH; cw = ch * (viewW / viewH); }
     const dpr = Math.min(2, devicePixelRatio || 1);
     if (!sized || Math.abs(cw - cssW) > 0.5 || Math.abs(ch - cssH) > 0.5) { cssW = cw; cssH = ch; sized = true; cv.style.width = cw + 'px'; cv.style.height = ch + 'px'; cv.style.margin = '0 auto'; }
     if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
     const s = cv.width / viewW;
+    ctx.__k = Math.max(0.6, Math.min(3, dpr / s)); // textes à taille constante à l'écran, quel que soit le zoom
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#05060c'; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.setTransform(s, 0, 0, s, -vp.x * s, -vp.y * s);
     drawBackground(ctx, w, w.bg);

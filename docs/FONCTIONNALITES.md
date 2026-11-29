@@ -119,6 +119,15 @@
 
 **Habillage des autres jeux** : consigne principale mise en avant, réponses en tuiles colorées A/B/C/D, médailles et barres dans les classements, plateau du jeu de l’oie avec pions et arrivée en damier.
 
+**Annonces dans le chat Twitch et sur Discord** :
+- dès que la salle est créée (et à chaque changement de jeu) : « Kenny ouvre une partie de … ! Pour jouer : lien (code), puis « Je veux jouer » » ;
+- au lancement : « C’est parti pour … avec N joueurs ! » et les commandes du chat ;
+- à la fin : une phrase drôle propre à chaque jeu (ex. Arène .io : « Luna a la plus grosse… cellule. Respect. »), suivie du résultat. La même phrase s’affiche dans la salle et sur l’écran de fin.
+
+**Plein écran** : bouton ⛶ (ou touche F) sur chaque jeu ; Échap pour revenir. Sur OBS, l’arène s’adapte à la hauteur disponible.
+
+**Jouer depuis la gestion** : si le streamer joue la partie, son écran de jeu privé est intégré en haut de la page de gestion ; il peut jouer (déplacer, tirer, cliquer) sans ouvrir « Mon écran de jeu ».
+
 **Confort** :
 - le chat de la salle ne fait plus perdre la saisie quand un message arrive ;
 - changer de page ne fait plus quitter la salle : une pastille « Revenir » garde ta place dans la file et dans la partie, et prévient quand c’est à toi de jouer.

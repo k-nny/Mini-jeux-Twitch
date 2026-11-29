@@ -124,7 +124,7 @@ function crowdPanel(room) {
 
 function resultCard(room) {
   const g = gameById(room.gameId); const r = room.result; if (!r) return null;
-  return h('div', { class: 'result-card', style: `--gc:${g.color}` }, h('div', { style: 'font-size:44px' }, r.winners.length ? '🏆' : '🏁'), h('div', { class: 'big' }, r.label), r.winners.length ? h('p', {}, `Gagnant(s) : ${r.winners.join(', ')}`) : null,
+  return h('div', { class: 'result-card', style: `--gc:${g.color}` }, h('div', { style: 'font-size:44px' }, r.winners.length ? '🏆' : '🏁'), r.quip ? h('div', { class: 'big' }, r.quip) : null, h('div', { class: r.quip ? 'muted' : 'big' }, r.label), r.winners.length ? h('p', {}, `Gagnant(s) : ${r.winners.join(', ')}`) : null,
     r.scores.length ? h('table', { class: 'tbl', style: 'max-width:520px;margin:10px auto 0' }, r.scores.slice(0, 10).map((s, i) => h('tr', {}, h('td', {}, i + 1), h('td', {}, h('span', { class: 'pill-comm', style: `background:${commColor(s.community, room.communities)}` }), s.name), h('td', { style: 'text-align:right' }, Math.round(s.score))))) : null,
     room.lastXp?.length ? h('div', { class: 'xp-list' }, h('b', { class: 'small' }, '✨ XP gagnée'), room.lastXp.slice(0, 12).map((x) => h('span', { class: 'tag' }, `${nameTag(x.icons, x.name)} +${x.gained}${x.level ? ` · ${x.level} !` : ''}`))) : null);
 }
@@ -221,7 +221,20 @@ export async function roomPage(app, code, mode, q) {
   app.append(head, layout);
 
   let manageUI = null;
-  if (mode === 'manage') manageUI = manageView(main, state);
+  // gestion : si le streamer joue la partie, son écran de jeu privé est intégré en haut (il peut jouer d'ici)
+  const playHost = h('div', { class: 'play-host' });
+  const syncPlay = () => {
+    const r = state.room; const playing = mode === 'manage' && r && r.status === 'playing' && r.me.playing && !!session.profile;
+    if (playing && !state.playGv) {
+      const g = gameById(r.gameId);
+      const body = h('div');
+      playHost.replaceChildren(h('div', { class: 'card grid play-card', style: `--gc:${g.color}` }, h('div', { class: 'row spread' }, h('h3', { style: 'margin:0' }, `🎮 Tu joues — ${g.icon} ${g.name}`), h('span', { class: 'small muted' }, 'Écran privé : ne le capture pas dans OBS (utilise ton lien OBS).')), body));
+      state.playGv = createGameView(body, { send: gameAction, crowd: crowdAct, onTick: () => play('tick') });
+      if (state.view) state.playGv.update(state.view);
+      sideTop.style.display = 'none';
+    } else if (!playing && state.playGv) { state.playGv.destroy(); state.playGv = null; playHost.replaceChildren(); sideTop.style.display = 'contents'; }
+  };
+  if (mode === 'manage') { manageUI = manageView(main, state); main.prepend(playHost); }
 
   const renderRoom = () => {
     const room = state.room; if (!room) return;
@@ -232,7 +245,7 @@ export async function roomPage(app, code, mode, q) {
     if (mode === 'viewer') syncBanner(room.ads); else removeBanner();
     if (room.paused) head.append(h('div', { class: 'notice warn', style: 'margin-bottom:12px' }, `⏸ ${room.pausedReason || 'Partie en pause.'}`));
     chat.update(room);
-    if (mode === 'manage') { manageUI.render(room); if (!state.preview) sideTop.append(publicPreview(state)); return; }
+    if (mode === 'manage') { manageUI.render(room); if (!state.preview) sideTop.append(publicPreview(state)); syncPlay(); return; }
     keepFocus(sideTop, () => sideTop.replaceChildren(...[room.series ? seriesCard(room) : null, mode === 'viewer' && !room.me.playing ? crowdPanel(room) : null].filter(Boolean)));
     keepFocus(sideBottom, () => sideBottom.replaceChildren(voicePanel(room, state, renderRoom)));
     // zone principale
@@ -260,11 +273,11 @@ export async function roomPage(app, code, mode, q) {
   offs.push(on('react', (m) => { if (mode === 'manage') return; floatReactions(m.items, reactLayer); play('react'); }));
   offs.push(() => reactLayer.remove());
   offs.push(on('toast', (m) => { if (/^\+\d+ XP|🏅/.test(m.msg)) play('xp'); else if (/^⚡/.test(m.msg)) play('event'); }));
-  offs.push(on('view', (m) => { clock.recvAt = performance.now(); state.view = m.view; if (mode === 'manage') { state.preview?.update(m.view); return; } if (state.room?.status !== 'lobby' && m.view) { mountGame(); gv.update(m.view); } }));
+  offs.push(on('view', (m) => { clock.recvAt = performance.now(); state.view = m.view; if (mode === 'manage') { if (state.playGv) state.playGv.update(m.view); else state.preview?.update(m.view); return; } if (state.room?.status !== 'lobby' && m.view) { mountGame(); gv.update(m.view); } }));
   offs.push(on('kicked', (m) => { leave(); app.innerHTML = ''; app.append(h('div', { class: 'card', style: 'max-width:520px;margin:40px auto' }, h('h2', {}, 'Déconnecté de la salle'), h('p', { class: 'muted' }, m.reason), h('a', { class: 'btn', href: '/', 'data-link': true }, 'Accueil'))); }));
   offs.push(on('joinError', (e) => toast('Reconnexion à la salle impossible : ' + e.message, true)));
   offs.push(on('state', (s) => { document.querySelector('.conn-lost')?.remove(); if (s !== 'open') document.body.append(h('div', { class: 'notice warn conn-lost' }, '⚡ Connexion perdue, reconnexion…')); }));
-  return () => { offs.forEach((f) => f()); state.voice?.destroy(); gv?.destroy(); state.preview?.destroy(); goAway(); removeBanner(); document.querySelector('.conn-lost')?.remove(); };
+  return () => { offs.forEach((f) => f()); state.voice?.destroy(); gv?.destroy(); state.preview?.destroy(); state.playGv?.destroy(); goAway(); removeBanner(); document.querySelector('.conn-lost')?.remove(); };
 }
 
 function streamerLobby(room) {
@@ -290,7 +303,7 @@ function publicPreview(state) {
   const host = h('div', { style: 'transform-origin:top left;font-size:12px' });
   box.append(host);
   state.preview?.destroy();
-  state.preview = createGameView(host, { send() {}, crowd() {} });
+  state.preview = createGameView(host, { send() {}, crowd() {}, compact: true });
   if (state.view) state.preview.update(state.view); else host.append(h('div', { class: 'small dim' }, 'Visible pendant les parties.'));
   return box;
 }

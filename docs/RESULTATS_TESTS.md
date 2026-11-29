@@ -2,7 +2,7 @@
 
 Environnement : Linux, Node.js 22.23, Chrome sans interface graphique piloté par Playwright.
 
-## `npm test` : 176 / 176 réussis, 0 échec
+## `npm test` : 177 / 177 réussis, 0 échec
 
 | Suite | Tests | Ce qui est vérifié |
 | --- | --- | --- |
@@ -75,11 +75,12 @@ Le détail est dans `docs/resultats-e2e-nouveautes.json` :
 
 Les deux autres suites navigateur ont été relancées après ces ajouts : `npm run test:e2e` (32/32) et `npm run test:responsive` (32/32).
 
-## `npm run test:ux` : 10 / 10 vérifications réussies dans Chrome
+## `npm run test:ux` : 14 / 14 vérifications réussies dans Chrome
 
 - chat : la saisie garde le focus et son texte pendant que d’autres messages arrivent ;
 - file d’attente : un viewer inscrit va sur une autre page, reste inscrit (le streamer le voit), revient par la pastille ;
-- Prop Hunt : le chasseur se déplace ;
+- Prop Hunt : le chasseur se déplace, depuis son écran de jeu et depuis la page de gestion ;
+- plein écran (bouton ⛶) puis retour avec Échap ;
 - dessin à 60 images par seconde ;
 - aucune erreur JavaScript.
 
@@ -96,6 +97,8 @@ Chaque jeu a été joué jusqu’au bout de façon automatique : actions au hasa
 - Billes du Destin : 8 s sur la ligne de départ pour que le chat ajoute ses billes, puis départ groupé et course plus lente.
 - Oracle et Enchères : plus de « victoire » de tout le monde quand personne n’a rien fait.
 - Le Royaume : jauges de départ à 6 au lieu de 5.
+
+Deuxième passage dans Chrome (29 novembre) : les 32 jeux lancés avec 4 bots, capture de l’écran streamer et de l’écran OBS, action du streamer (bouton ou clic dans l’arène). Aucune erreur. Corrections : le streamer qui restait sur la page de gestion ne voyait que l’aperçu public et ne pouvait ni bouger ni tirer (Bal masqué, Prop Hunt…) ; zone de tir du Bal masqué élargie ; sur OBS, l’arène était coupée en bas ; noms géants quand la caméra zoome ; sol du Bal masqué redessiné.
 
 Ce que cette revue ne remplace pas : l’équilibrage fin avec de vrais joueurs (les bots jouent aussi le rôle du streamer, sans stratégie).
 
