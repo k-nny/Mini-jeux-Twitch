@@ -84,7 +84,9 @@ Les deux autres suites navigateur ont été relancées après ces ajouts : `npm 
 - dessin à 60 images par seconde ;
 - aucune erreur JavaScript.
 
-## `npm run test:mobile` : 10 / 10 vérifications réussies (téléphone simulé, écran tactile)
+## `npm run test:mobile` : 15 / 15 vérifications réussies (téléphone simulé, écran tactile)
+
+- invite plein écran + paysage sur les jeux où l’on se déplace ; en portrait, demande de tourner ; en paysage, le jeu remplit l’écran (835 × 386 px sur un écran 844 × 390) ;
 
 - Arène et Prop Hunt : joystick posé sur le jeu au pouce, déplacement réel, bouton d’action rond sur le jeu ;
 - Quiz : réponse au doigt ;

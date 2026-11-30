@@ -36,6 +36,8 @@ async def main():
                 await sp.evaluate("async()=>{const n=await import('/js/net.js'); await n.request('room.settings',{roomSettings:{bots:3}}); await n.request('room.start')}")
                 await m.wait_for_timeout(2500); await skip(m)
                 cv=m.locator('.gview canvas')
+                prompt_seen = await m.locator('.land-prompt:not(.hidden)').count() == 1
+                if prompt_seen: await m.locator('.land-prompt button:has-text("Rester comme ça")').tap(); await m.wait_for_timeout(200)
                 info={'game':gid,'canvas':await cv.count(),'joy':await m.locator('.arena-wrap .joy').count(),'tkeys':await m.locator('.tkey').all_inner_texts()}
                 if info['canvas']:
                     box=await cv.first.bounding_box(); info['box']=[round(box['width']),round(box['height'])]
@@ -48,9 +50,22 @@ async def main():
                     await m.wait_for_timeout(700)
                     await cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
                     info['moved']= before!=await cv.first.screenshot()
+                if gid == 'prophunt':
+                    ok('prophunt : invite paysage aussi pour les jeux où l’on se déplace', prompt_seen)
                 if gid in ('arene', 'prophunt'):
                     ok(f'{gid} : joystick posé sur le jeu et déplacement au pouce', info['joy'] == 1 and info.get('moved'), json.dumps(info, ensure_ascii=False))
                     ok(f'{gid} : bouton d’action rond sur le jeu', len(info['tkeys']) >= 1, str(info['tkeys']))
+                if gid == 'arene':
+                    # invite plein écran + paysage, puis rotation du téléphone
+                    ok('arene : invite « Jouer en plein écran » posée sur le jeu', prompt_seen)
+                    await m.locator('.fs-btn').tap(); await m.wait_for_timeout(500)
+                    ok('arene : en portrait, on demande de tourner le téléphone', await m.locator('.rotate-hint:not(.hidden)').count() == 1)
+                    await m.set_viewport_size({'width': 844, 'height': 390}); await m.wait_for_timeout(700)
+                    bb = await m.locator('.gview canvas').first.bounding_box()
+                    ok('arene : en paysage, le jeu remplit l’écran', await m.locator('.rotate-hint:not(.hidden)').count() == 0 and await m.locator('.gview.fs.land').count() == 1 and bb['width'] >= 800 and bb['height'] >= 370, str(bb))
+                    await m.screenshot(path='/tmp/mobile-paysage.png')
+                    ok('arene : joystick et bouton d’action visibles en paysage', await m.locator('.tkey').count() >= 1)
+                    await m.locator('.fs-btn').tap(); await m.wait_for_timeout(300); await m.set_viewport_size({'width': 390, 'height': 844}); await m.wait_for_timeout(300)
                 if gid == 'quiz':
                     await m.locator('.citem.ans').first.tap(); await m.wait_for_timeout(400)
                     ok('quiz : réponse au doigt (tuile A)', 'ton choix' in (await m.inner_text('main')))

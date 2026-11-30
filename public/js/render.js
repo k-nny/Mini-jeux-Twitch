@@ -15,24 +15,54 @@ export function createGameView(container, opts) {
   const timer = h('div', { class: 'timer hidden' });
   head.append(title, timer);
   // plein écran (vrai plein écran du navigateur, ou plein écran « fenêtre » sur iPhone qui ne le permet pas)
+  // Téléphone + jeu où l'on se déplace : on propose plein écran ET paysage (verrouillé quand le
+  // navigateur le permet : Android ; sur iPhone, une invite demande de tourner le téléphone).
+  let setFs = null, needsLand = false, landPrompt = null, rotateHint = null, portraitOk = false, promptDismissed = false;
+  const portrait = matchMedia('(orientation: portrait)');
   if (!opts.obs && !opts.compact) {
     const fsBtn = h('button', { class: 'btn small ghost fs-btn', type: 'button', title: 'Plein écran (F)', 'aria-label': 'Plein écran' }, isTouch() ? '⛶ Plein écran' : '⛶');
     const isFs = () => root.classList.contains('fs');
-    const setFs = async (on) => {
-      if (on) { root.classList.add('fs'); document.body.classList.add('has-fs'); try { const de = document.documentElement; if (de.requestFullscreen && !document.fullscreenElement) await de.requestFullscreen({ navigationUI: 'hide' }); } catch {} /* tout le document : les notifications restent visibles */ }
-      else { root.classList.remove('fs'); document.body.classList.remove('has-fs'); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch {} }
+    setFs = async (on) => {
+      if (on) {
+        root.classList.add('fs'); document.body.classList.add('has-fs');
+        try { const de = document.documentElement; if (de.requestFullscreen && !document.fullscreenElement) await de.requestFullscreen({ navigationUI: 'hide' }); } catch {} /* tout le document : les notifications restent visibles */
+        if (needsLand && isPhone()) { try { await screen.orientation?.lock?.('landscape'); } catch {} }
+      } else {
+        root.classList.remove('fs'); document.body.classList.remove('has-fs');
+        try { screen.orientation?.unlock?.(); } catch {}
+        try { if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
+      }
       fsBtn.textContent = on ? '✕' : isTouch() ? '⛶ Plein écran' : '⛶'; fsBtn.title = on ? 'Quitter le plein écran (Échap)' : 'Plein écran (F)';
+      syncLand();
     };
     fsBtn.onclick = () => setFs(!isFs());
-    const onFsChange = () => { if (!document.fullscreenElement && isFs()) setFs(false); };
+    const onFsChange = () => { if (!document.fullscreenElement && isFs() && document.fullscreenEnabled) setFs(false); };
     const onKey = (e) => { if (e.code === 'KeyF' && !typing() && !e.repeat && !e.ctrlKey && !e.metaKey) { e.preventDefault(); setFs(!isFs()); } else if (e.code === 'Escape' && isFs()) setFs(false); };
-    document.addEventListener('fullscreenchange', onFsChange); window.addEventListener('keydown', onKey);
-    root._fsOff = () => { document.removeEventListener('fullscreenchange', onFsChange); window.removeEventListener('keydown', onKey); if (isFs()) setFs(false); };
+    const onOrient = () => syncLand();
+    document.addEventListener('fullscreenchange', onFsChange); window.addEventListener('keydown', onKey); portrait.addEventListener?.('change', onOrient);
+    root._fsOff = () => { document.removeEventListener('fullscreenchange', onFsChange); window.removeEventListener('keydown', onKey); portrait.removeEventListener?.('change', onOrient); if (isFs()) setFs(false); };
     head.append(fsBtn);
+    // invite « plein écran paysage » posée sur le jeu (il faut un toucher pour l'autoriser)
+    landPrompt = h('div', { class: 'land-prompt hidden', role: 'dialog', 'aria-label': 'Jouer en plein écran' },
+      h('div', { class: 'land-card' }, h('div', { class: 'land-phone', 'aria-hidden': 'true' }), h('b', {}, 'Ce jeu se joue en paysage'), h('span', {}, 'Plein écran, joystick sous le pouce gauche, actions sous le droit.'),
+        h('button', { class: 'btn primary big', type: 'button', onclick: () => { promptDismissed = true; setFs(true); } }, 'Jouer en plein écran'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: () => { promptDismissed = true; syncLand(); } }, 'Rester comme ça')));
+    rotateHint = h('div', { class: 'rotate-hint hidden', role: 'status' },
+      h('div', { class: 'land-card' }, h('div', { class: 'land-phone turn', 'aria-hidden': 'true' }), h('b', {}, 'Tourne ton téléphone'), h('span', {}, 'Le jeu passe en paysage automatiquement.'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: () => { portraitOk = true; syncLand(); } }, 'Jouer en portrait')));
+  }
+  const isPhone = () => isTouch() && Math.min(screen.width || innerWidth, screen.height || innerHeight) < 600;
+  function syncLand() {
+    if (!landPrompt) return;
+    const fs = root.classList.contains('fs');
+    landPrompt.classList.toggle('hidden', !(isPhone() && needsLand && !fs && !promptDismissed));
+    rotateHint.classList.toggle('hidden', !(isPhone() && needsLand && fs && portrait.matches && !portraitOk));
+    root.classList.toggle('land', isPhone() && fs && !portrait.matches);
   }
   const banner = h('div', { class: 'banner hidden' });
   const grid = h('div', { class: 'widgets' });
   root.append(head, banner, grid);
+  if (landPrompt) root.append(landPrompt, rotateHint);
   container.append(root);
   let inst = []; let sig = ''; let lastTimer;
   const act = (a) => { if (!a) return; if (a.type === 'crowd') opts.crowd?.(a.cmd, a.args || []); else opts.send(a); };
@@ -47,6 +77,8 @@ export function createGameView(container, opts) {
     const nsig = view.widgets.map((w) => w.t + (w.t === 'input' ? ':' + w.action : '')).join('|');
     if (nsig !== sig) { for (const i of inst) i.destroy?.(); grid.innerHTML = ''; inst = view.widgets.map((w) => makeWidget(w, act, opts)); for (const i of inst) grid.append(i.el); sig = nsig; }
     view.widgets.forEach((w, i) => inst[i].update(w));
+    const nl = view.widgets.some((w) => w.t === 'arena' && w.move);
+    if (nl !== needsLand) { needsLand = nl; if (nl && root.classList.contains('fs') && isPhone()) { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch {} } syncLand(); }
     // le premier bloc d'information (question, consigne, situation) est mis en avant
     inst.forEach((x, i) => x.el.classList.toggle('lead', i === 0 && view.widgets[0].t === 'info' && !view.widgets[0].tone));
   }
@@ -208,13 +240,14 @@ function arenaWidget(w0, act, opts) {
     let viewW, viewH, cx, cy;
     let cam = w.cam;
     if (cam && camPrev && curSnap?.cam) cam = { ...cam, x: camPrev.x + (curSnap.cam.x - camPrev.x) * k, y: camPrev.y + (curSnap.cam.y - camPrev.y) * k, zoom: (camPrev.zoom || 1) + ((curSnap.cam.zoom || 1) - (camPrev.zoom || 1)) * k };
-    if (cam) { const z = cam.zoom || 1; const phone = isTouch() && Math.min(innerWidth, innerHeight) < 700; viewW = Math.min(w.w, (phone ? 640 : 1000) / z); /* téléphone : caméra plus proche, personnages plus gros */ viewH = Math.min(w.h, viewW * (isTouch() && innerWidth < 700 ? 0.95 : 0.62)); cx = Math.max(viewW / 2, Math.min(w.w - viewW / 2, cam.x)); cy = Math.max(viewH / 2, Math.min(w.h - viewH / 2, cam.y)); }
+    if (cam) { const z = cam.zoom || 1; const phone = isTouch() && Math.min(innerWidth, innerHeight) < 700; viewW = Math.min(w.w, (wrap.closest('.gview.fs.land') ? 900 : phone ? 640 : 1000) / z); /* téléphone : caméra plus proche, personnages plus gros */ viewH = Math.min(w.h, viewW * (wrap.closest('.gview.fs.land') ? innerHeight / innerWidth : isTouch() && innerWidth < 700 ? 0.95 : 0.62)); cx = Math.max(viewW / 2, Math.min(w.w - viewW / 2, cam.x)); cy = Math.max(viewH / 2, Math.min(w.h - viewH / 2, cam.y)); }
     else { viewW = w.w; viewH = w.h; cx = w.w / 2; cy = w.h / 2; }
     vp = { x: cx - viewW / 2, y: cy - viewH / 2, w: viewW, h: viewH };
     // hauteur disponible : tout ce qui reste sous le canevas en plein écran et sur OBS, 70 % de l'écran sinon
     const fs = !!wrap.closest('.gview.fs');
     const top = wrap.getBoundingClientRect().top;
-    const maxH = Math.max(220, fs || opts.obs ? innerHeight - Math.max(0, top) - (fs ? 70 : 16) : innerHeight * 0.7);
+    const land = !!wrap.closest('.gview.fs.land');
+    const maxH = land ? innerHeight - 4 : Math.max(220, fs || opts.obs ? innerHeight - Math.max(0, top) - (fs ? 70 : 16) : innerHeight * 0.7);
     let ch = availW * (viewH / viewW); let cw = availW; if (ch > maxH) { ch = maxH; cw = ch * (viewW / viewH); }
     const dpr = Math.min(2, devicePixelRatio || 1);
     if (!sized || Math.abs(cw - cssW) > 0.5 || Math.abs(ch - cssH) > 0.5) { cssW = cw; cssH = ch; sized = true; cv.style.width = cw + 'px'; cv.style.height = ch + 'px'; cv.style.margin = '0 auto'; }

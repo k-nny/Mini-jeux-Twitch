@@ -511,3 +511,31 @@ input.code-input, .join-code input { font-family: var(--display); font-weight: 8
 .pick-thumb { display: block; margin: 0 auto; }
 .pick-grid .btn.primary:has(.pick-thumb) { background: rgba(255, 79, 139, .18); color: var(--craie); border-color: var(--bonbon); box-shadow: 0 0 0 2px var(--bonbon); }
 @media (pointer: coarse) { .rhythm .hit-btn { width: 100%; min-height: 72px; font-size: 22px; } }
+
+/* ---------- Téléphone : invite plein écran + paysage ---------- */
+.gview { position: relative; }
+.land-prompt, .rotate-hint { position: absolute; inset: 52px 0 auto 0; z-index: 20; display: grid; place-items: center; padding: 18px 12px; }
+.rotate-hint { position: fixed; inset: 0; z-index: 95; background: rgba(18, 15, 36, .94); }
+.land-prompt { background: linear-gradient(rgba(18, 15, 36, .55), rgba(18, 15, 36, .85)); border-radius: 18px; min-height: 260px; }
+.land-card { display: grid; gap: 10px; justify-items: center; text-align: center; max-width: 320px; background: var(--plateau); border: 1px solid var(--line); border-radius: 22px; padding: 22px 20px 16px; box-shadow: 0 10px 0 rgba(6, 4, 18, .5); }
+.land-card b { font: 800 21px/1.1 var(--display); letter-spacing: -.02em; }
+.land-card span { color: var(--muted); font-size: 14px; }
+.land-card .btn.big { width: 100%; }
+.land-phone { width: 34px; height: 58px; border: 4px solid var(--craie); border-radius: 9px; position: relative; transform: rotate(-90deg); margin: 10px 0; }
+.land-phone::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 8px; height: 3px; margin-left: -4px; border-radius: 2px; background: var(--craie); }
+.land-phone.turn { animation: turnPhone 1.8s ease-in-out infinite; }
+@keyframes turnPhone { 0%, 20% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { .land-phone.turn { animation: none; transform: rotate(-90deg); } }
+/* paysage plein écran : le jeu prend tout l'écran, le reste défile dessous */
+.gview.fs.land { padding: 0 0 12px; }
+.gview.fs.land .ghead { position: fixed; top: 6px; right: 8px; left: auto; z-index: 6; gap: 6px; pointer-events: none; }
+.gview.fs.land .ghead > * { pointer-events: auto; }
+.gview.fs.land .ghead .title { display: none; }
+.gview.fs.land .ghead .timer { font-size: 16px; padding: 2px 10px; min-width: 0; }
+.gview.fs.land .ghead .fs-btn { min-height: 36px; padding: 4px 10px; }
+.gview.fs.land .widgets > .w.full:has(.arena-wrap) { order: -1; padding: 0; border: 0; background: none; border-radius: 0; }
+.gview.fs.land .arena-wrap { border-radius: 0; }
+.gview.fs.land .keys { display: none; }
+.gview.fs.land .banner { position: fixed; top: 6px; left: 8px; z-index: 6; max-width: 50vw; }
+.gview.fs.land .tkeys { right: max(14px, env(safe-area-inset-right)); bottom: 18px; }
+.gview.fs.land .joy { left: max(16px, env(safe-area-inset-left)); }

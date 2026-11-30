@@ -125,6 +125,7 @@
 - « Mon perso » montre un aperçu animé et chaque choix en vignette sur ton propre personnage. Les anciens choix sont conservés.
 
 **Téléphone** :
+- jeux où l’on se déplace : une invite « Jouer en plein écran » passe le jeu en plein écran et en paysage (verrouillé automatiquement sur Android ; sur iPhone, qui ne permet pas de verrouiller l’orientation, une animation demande de tourner le téléphone, avec un choix « Jouer en portrait ») ; en paysage, le jeu remplit tout l’écran avec le chrono et ✕ en haut à droite ;
 - joystick posé directement sur le jeu, là où le pouce touche (moitié gauche si le jeu se joue aussi au toucher) ;
 - boutons d’action ronds sur le jeu (Sprint, Narguer, Accélérer…), avec vibration ;
 - caméra plus proche, personnages plus gros ;
