@@ -1,29 +1,40 @@
 // Page « Mon personnage » : niveau, XP, succès, personnalisation, liaison du compte Twitch.
 import { h, toast, errToast, setTitle, fxFill, fxCss } from './ui.js';
 import { request, session, whenReady, useToken } from './net.js';
+import { drawEnt } from './sprites.js';
 
-let previewRaf = 0;
-function preview(look, name, icons) {
-  const cv = h('canvas', { width: 220, height: 160, class: 'perso-preview' });
-  cancelAnimationFrame(previewRaf);
-  const frame = () => { drawPreview(cv, look, name, icons); if (cv.isConnected && (look.color.startsWith('fx:') || look.ring.startsWith('fx:'))) previewRaf = requestAnimationFrame(frame); };
-  previewRaf = requestAnimationFrame(frame);
+// Aperçu animé du personnage, dessiné avec exactement le même moteur que dans les jeux.
+const previews = new Set();
+function charEnt(look, x, y, r, label) {
+  return { id: 'preview', x, y, r, c: look.color, shape: look.shape === 'circle' ? undefined : look.shape, acc: look.acc || undefined, pattern: look.pattern || undefined, eyes: look.eyes || undefined, ring: look.ring || undefined, label };
+}
+function preview(look, name, icons, title) {
+  const W = 300, H = 230; const dpr = Math.min(2, devicePixelRatio || 1);
+  const cv = h('canvas', { width: W * dpr, height: H * dpr, class: 'perso-preview', style: `width:${W}px;height:${H}px`, role: 'img', 'aria-label': 'Aperçu de ton personnage' });
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const frame = (t) => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.__k = 1;
+    ctx.clearRect(0, 0, W, H);
+    const g = ctx.createRadialGradient(W / 2, H * 0.95, 10, W / 2, H * 0.9, W * 0.7); g.addColorStop(0, 'rgba(255,201,40,.22)'); g.addColorStop(1, 'rgba(255,201,40,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,243,223,.07)'; ctx.beginPath(); ctx.ellipse(W / 2, H * 0.8, 90, 20, 0, 0, Math.PI * 2); ctx.fill();
+    const dir = reduce ? { x: 0.3, y: 0.2 } : { x: Math.sin(t / 1300) * 0.8, y: 0.15 + Math.sin(t / 1700) * 0.3 };
+    drawEnt(ctx, charEnt(look, W / 2, H * 0.6, 50, `${icons || ''}${name || 'Toi'}`), reduce ? 1000 : t, 1, dir);
+    ctx.font = '700 13px Atkinson, system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,243,223,.7)'; ctx.fillText(title || '', W / 2, H - 12);
+    if (cv.isConnected && !reduce) requestAnimationFrame(frame); else previews.delete(cv);
+  };
+  previews.add(cv); requestAnimationFrame((t) => { if (!cv.isConnected) { setTimeout(() => requestAnimationFrame(frame), 50); return; } frame(t); });
   return cv;
 }
-function drawPreview(cv, look, name, icons) {
-  const c = cv.getContext('2d'); const x = 110, y = 95, r = 34;
-  c.fillStyle = '#0f1220'; c.fillRect(0, 0, 220, 160);
-  c.fillStyle = fxFill(c, look.color, x, y, r); c.beginPath();
-  if (look.shape === 'square') c.rect(x - r, y - r, r * 2, r * 2);
-  else if (look.shape === 'diamond') { c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); }
-  else if (look.shape === 'tri') { c.moveTo(x, y - r); c.lineTo(x + r, y + r * 0.8); c.lineTo(x - r, y + r * 0.8); c.closePath(); }
-  else if (look.shape === 'hex') { for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); }
-  else if (look.shape === 'star') { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5; const rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); }
-  else c.arc(x, y, r, 0, Math.PI * 2);
-  c.fill();
-  if (look.ring) { c.strokeStyle = fxFill(c, look.ring); c.lineWidth = 4; if (look.ring.startsWith('fx:')) { c.shadowColor = c.strokeStyle; c.shadowBlur = 14; } c.stroke(); c.shadowBlur = 0; }
-  c.font = '600 15px system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff';
-  c.fillText(`${icons || ''}${look.acc ? look.acc + ' ' : ''}${name || 'Toi'}`, x, y - r - 12);
+/** Vignette d'un élément du catalogue, posé sur le personnage actuel. */
+function thumb(look, kind, id) {
+  const S = 46, dpr = Math.min(2, devicePixelRatio || 1);
+  const cv = h('canvas', { width: S * dpr, height: S * dpr, class: 'pick-thumb', style: `width:${S}px;height:${S}px`, 'aria-hidden': 'true' });
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.__k = 1;
+  const l = { ...look, [kind]: id };
+  if (kind !== 'ring') l.ring = '';
+  drawEnt(ctx, charEnt(l, S / 2, S / 2 + (kind === 'acc' ? 6 : 3), kind === 'acc' ? 13 : 15), 1000, 1, { x: 0.3, y: 0.2 });
+  return cv;
 }
 
 /** Compte : garde la progression (XP, succès, apparence) sur tous les appareils. */
@@ -71,7 +82,7 @@ export async function personnagePage(app) {
     const icons = (pr.creator ? '🛠️' : '');
     const pct = Math.round(pr.progress * 100);
     const card = h('div', { class: 'card grid' },
-      h('div', { class: 'row', style: 'gap:18px;align-items:center' }, preview(look, pr.name, icons),
+      h('div', { class: 'row', style: 'gap:18px;align-items:center' }, preview(look, pr.name, icons, pr.catalog.title.find((t) => t.id === look.title)?.label),
         h('div', { class: 'grid', style: 'flex:1;min-width:220px' },
           h('h2', { style: 'margin:0' }, `${icons}${pr.name || 'Viewer'} · niveau ${pr.level}`),
           h('div', { class: 'small muted' }, `${pr.catalog.title.find((t) => t.id === look.title)?.label ?? 'Recrue'} · ${pr.games} partie(s) · ${pr.wins} victoire(s) · meilleure série ${pr.stats.bestStreak}`),
@@ -82,18 +93,18 @@ export async function personnagePage(app) {
       const on = look[kind] === it.id;
       if (it.badge === 'createur' && !it.unlocked) return null; // l'ensemble du créateur n'est même pas proposé aux autres
       const lockTxt = it.badge ? `succès « ${pr.achievements.find((a) => a.id === it.badge)?.label ?? it.badge} »` : `niveau ${it.lvl}`;
-      const content = kind === 'color' ? [h('i', { class: 'swatch', style: `background:${fxCss(it.id)}` }), it.label] : kind === 'ring' && it.id ? [h('i', { class: 'swatch ring' + (it.id.startsWith('fx:') ? ' fx' : ''), style: it.id.startsWith('fx:') ? '' : `border-color:${it.id}` }), it.label] : kind === 'acc' ? [it.id || '∅', ' ', it.label] : it.label;
+      const content = kind === 'color' ? [h('i', { class: 'swatch', style: `background:${fxCss(it.id)}` }), it.label] : kind === 'title' ? it.label : [thumb(look, kind, it.id), h('span', {}, it.label)];
       return h('button', { class: `btn small ${on ? 'primary' : 'ghost'}${it.badge === 'createur' ? ' creator-item' : ''}`, disabled: !it.unlocked, title: it.unlocked ? '' : `Débloqué au ${lockTxt}`, onclick: () => { look[kind] = it.id; draw(); } }, content, it.unlocked ? null : h('small', { class: 'dim' }, ` 🔒 ${lockTxt}`));
     })));
     const custom = h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🎨 Apparence'), h('p', { class: 'small muted' }, 'Ton apparence s’affiche dans les jeux où elle ne trahit aucun rôle caché (Arène, Sumo, Ascension, Billes, Jeu de l’Oie ; accessoire seul dans Tempête et Contagion), et à côté de ton pseudo dans les salles.'),
-      pick('color', 'Couleur'), pick('shape', 'Forme'), pick('acc', 'Accessoire'), pick('ring', 'Aura'), pick('title', 'Titre'),
+      pick('color', 'Couleur'), pick('shape', 'Forme'), pick('pattern', 'Motif'), pick('eyes', 'Regard'), pick('acc', 'Accessoire'), pick('ring', 'Aura'), pick('title', 'Titre'),
       h('button', { class: 'btn primary', onclick: async () => { try { pr = await request('viewer.look', { look }); Object.assign(look, pr.look); toast('Personnage enregistré.'); draw(); } catch (e) { errToast(e); } } }, 'Enregistrer mon personnage'));
     const ach = h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, `🏅 Succès (${pr.achievements.filter((a) => a.got).length}/${pr.achievements.length})`), h('div', { class: 'ach-grid' }, pr.achievements.map((a) => h('div', { class: 'ach' + (a.got ? ' got' : '') }, h('span', { class: 'ic' }, a.icon), h('b', {}, a.label), h('span', { class: 'small muted' }, a.desc)))));
     const tw = h('div', { class: 'card grid' }, h('h3', { style: 'margin:0' }, '🟣 Compte Twitch'));
     if (!pr.twitchConnect) tw.append(h('p', { class: 'small muted' }, 'La liaison Twitch n’est pas activée sur ce serveur.'));
     else if (pr.twitch) tw.append(h('p', {}, `Lié à ${pr.twitch}${pr.creator ? ' · 🛠️ Créateur de Brouhaha' : ''}. Ton badge d’abonné ou de VIP s’affiche dans les salles des streamers que tu soutiens, et tes abonnements ou bits te rapportent de l’XP.`), h('button', { class: 'btn small ghost', onclick: async () => { try { pr = await request('twitch.unlink', { mode: 'viewer' }); toast('Compte Twitch délié.'); draw(); } catch (e) { errToast(e); } } }, 'Délier'));
     else tw.append(h('p', { class: 'small muted' }, 'Lie ton compte Twitch pour afficher tes badges (abonné 💜, VIP 💎, modérateur ⚔️), gagner de l’XP avec tes abonnements et bits, et récupérer l’XP gagnée en jouant depuis le chat. Aucune permission n’est demandée : Twitch confirme juste ton pseudo.'), h('button', { class: 'btn primary', onclick: async () => { try { const r = await request('twitch.begin', { mode: 'viewer', back: location.origin + '/personnage' }); location.href = r.url; } catch (e) { errToast(e); } } }, 'Lier mon compte Twitch'));
-    box.append(accountCard(pr), card, h('div', { class: 'grid cols-2', style: 'margin-top:14px' }, custom, h('div', { class: 'grid' }, tw, ach)));
+    box.append(accountCard(pr), card, h('div', { class: 'grid cols-2', style: 'margin-top:14px' }, custom, h('div', { class: 'grid', style: 'align-content:start' }, tw, ach)));
   };
   draw();
 }

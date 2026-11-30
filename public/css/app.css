@@ -476,3 +476,38 @@ label.field { color: var(--muted); font-weight: 700; }
 @media (max-width: 700px) { .filters { grid-template-columns: 1fr; } }
 input.code-input, .join-code input { font-family: var(--display); font-weight: 800; letter-spacing: .25em; }
 .timer.low { background: var(--bonbon); color: #22061a; }
+
+/* ---------- Commandes tactiles posées sur le jeu ---------- */
+.arena-wrap.touch { overflow: hidden; }
+.touch .joy, .arena-wrap.touch .joy { position: absolute; left: 16px; top: auto; bottom: 16px; width: 112px; height: 112px; margin: 0; border-radius: 50%; background: rgba(255, 243, 223, .08); border: 2px solid rgba(255, 243, 223, .28); pointer-events: none; opacity: .55; transition: opacity .15s; z-index: 2; }
+.touch .joy.on { opacity: 1; background: rgba(255, 243, 223, .12); }
+.touch .joy i { width: 46px; height: 46px; margin: -23px; background: var(--craie); box-shadow: 0 3px 0 rgba(6, 4, 18, .5); }
+.tkeys { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column-reverse; gap: 12px; align-items: flex-end; z-index: 3; }
+.tkey { width: 74px; height: 74px; border-radius: 50%; border: 3px solid rgba(18, 15, 36, .6); background: var(--bonbon); color: #22061a; font: 800 13px/1.05 var(--display); display: grid; place-content: center; text-align: center; padding: 6px; box-shadow: 0 4px 0 rgba(6, 4, 18, .6); touch-action: none; -webkit-tap-highlight-color: transparent; }
+.tkey:nth-child(2) { background: var(--tribune); }
+.tkey:nth-child(3) { background: var(--menthe); }
+.tkey:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(6, 4, 18, .6); }
+.tkey small { font-size: 11px; opacity: .75; }
+.arena-wrap.touch.can-click canvas { cursor: crosshair; }
+/* gros doigts : cibles d'au moins 44 px sur téléphone */
+@media (pointer: coarse) {
+  .btn, .btn.small { min-height: 44px; }
+  .citem { min-height: 56px; }
+  .w .btns .btn { flex: 1 1 140px; }
+  .gridw div { min-width: 0; }
+  .fs-btn { min-width: 44px; }
+}
+/* téléphone en plein écran : le jeu prend toute la place, les panneaux défilent dessous */
+@media (max-width: 760px) {
+  .gview.fs { padding: 6px 6px 12px; }
+  .gview.fs .ghead .title { font-size: 18px; }
+  .gview.fs .widgets { grid-template-columns: 1fr; gap: 8px; }
+}
+
+/* ---------- Mon personnage : vignettes ---------- */
+.perso-preview { background: radial-gradient(120% 100% at 50% 100%, #2b2158, #171230 70%); border-radius: 22px; }
+.pick-grid .btn:has(.pick-thumb) { flex-direction: column; gap: 2px; padding: 6px 8px 8px; min-width: 86px; font-size: 12px; line-height: 1.15; text-align: center; }
+.pick-grid .btn:has(.pick-thumb) small { font-size: 10.5px; }
+.pick-thumb { display: block; margin: 0 auto; }
+.pick-grid .btn.primary:has(.pick-thumb) { background: rgba(255, 79, 139, .18); color: var(--craie); border-color: var(--bonbon); box-shadow: 0 0 0 2px var(--bonbon); }
+@media (pointer: coarse) { .rhythm .hit-btn { width: 100%; min-height: 72px; font-size: 22px; } }

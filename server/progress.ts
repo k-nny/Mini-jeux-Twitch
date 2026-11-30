@@ -1,9 +1,9 @@
 // Progression des viewers : XP → niveaux, personnage personnalisable, succès (badges).
 // Tout est calculé côté serveur : un viewer ne peut choisir que ce qu'il a réellement débloqué.
 
-export interface Look { color: string; shape: 'circle' | 'square' | 'tri' | 'diamond' | 'star' | 'hex'; acc: string; ring: string; title: string; badge: string; }
+export interface Look { color: string; shape: 'circle' | 'square' | 'tri' | 'diamond' | 'star' | 'hex'; acc: string; ring: string; title: string; badge: string; pattern: string; eyes: string; }
 export interface Stats { streak: number; bestStreak: number; played: Record<string, number>; won: Record<string, number>; podiums: number; }
-export const DEFAULT_LOOK: Look = { color: '#22c55e', shape: 'circle', acc: '', ring: '', title: 'recrue', badge: '' };
+export const DEFAULT_LOOK: Look = { color: '#22c55e', shape: 'circle', acc: '', ring: '', title: 'recrue', badge: '', pattern: '', eyes: '' };
 export const emptyStats = (): Stats => ({ streak: 0, bestStreak: 0, played: {}, won: {}, podiums: 0 });
 
 /** XP total nécessaire pour atteindre un niveau (niveau 1 = 0 XP). */
@@ -18,7 +18,7 @@ export function levelInfo(xp: number) {
 
 // Catalogue : chaque élément se débloque par niveau (lvl) ou par succès (badge).
 export interface Item { id: string; label: string; lvl?: number; badge?: string; value?: string; }
-export const CATALOG: Record<'color' | 'shape' | 'acc' | 'ring' | 'title', Item[]> = {
+export const CATALOG: Record<'color' | 'shape' | 'pattern' | 'eyes' | 'acc' | 'ring' | 'title', Item[]> = {
   color: [
     { id: '#22c55e', label: 'Vert', lvl: 1 }, { id: '#3b82f6', label: 'Bleu', lvl: 1 }, { id: '#ef4444', label: 'Rouge', lvl: 1 }, { id: '#eab308', label: 'Jaune', lvl: 1 },
     { id: '#a855f7', label: 'Violet', lvl: 2 }, { id: '#ec4899', label: 'Rose', lvl: 3 }, { id: '#14b8a6', label: 'Turquoise', lvl: 4 }, { id: '#f8fafc', label: 'Blanc', lvl: 5 },
@@ -30,11 +30,22 @@ export const CATALOG: Record<'color' | 'shape' | 'acc' | 'ring' | 'title', Item[
     { id: 'diamond', label: 'Diamant', lvl: 6 }, { id: 'star', label: 'Étoile', lvl: 10 },
     { id: 'hex', label: 'Hexagone', badge: 'createur' },
   ],
+  pattern: [
+    { id: '', label: 'Uni', lvl: 1 }, { id: 'rayures', label: 'Rayures', lvl: 2 }, { id: 'pois', label: 'Pois', lvl: 3 }, { id: 'degrade', label: 'Coucher de soleil', lvl: 4 },
+    { id: 'carreaux', label: 'Damier', lvl: 6 }, { id: 'etoiles', label: 'Constellation', lvl: 9 }, { id: 'zebre', label: 'Zèbre', lvl: 11 }, { id: 'galaxie', label: 'Galaxie', lvl: 14 },
+    { id: 'flammes', label: 'Flammes', badge: 'serie3' }, { id: 'dore', label: 'Plaqué or', badge: 'champion' },
+  ],
+  eyes: [
+    { id: '', label: 'Curieux', lvl: 1 }, { id: 'joyeux', label: 'Joyeux', lvl: 2 }, { id: 'determine', label: 'Déterminé', lvl: 3 }, { id: 'endormi', label: 'Endormi', lvl: 5 },
+    { id: 'mignon', label: 'Mignon', lvl: 6 }, { id: 'malin', label: 'Clin d’œil', lvl: 8 }, { id: 'etoiles', label: 'Des étoiles plein les yeux', lvl: 12 }, { id: 'robot', label: 'Visière robot', lvl: 16 },
+    { id: 'coeur', label: 'Amoureux', badge: 'soiree' },
+  ],
   acc: [
     { id: '', label: 'Aucun', lvl: 1 }, { id: '🧢', label: 'Casquette', lvl: 2 }, { id: '🎩', label: 'Haut-de-forme', lvl: 3 }, { id: '🕶️', label: 'Lunettes', lvl: 5 },
     { id: '🎧', label: 'Casque audio', lvl: 6 }, { id: '🐱', label: 'Chat', lvl: 8 }, { id: '⭐', label: 'Étoile', lvl: 10 }, { id: '💎', label: 'Diamant', lvl: 15 },
     { id: '🐉', label: 'Dragon', lvl: 20 }, { id: '🔥', label: 'Flamme', badge: 'serie3' }, { id: '🏆', label: 'Trophée', badge: 'champion' }, { id: '🧭', label: 'Boussole', badge: 'explorateur' },
-    { id: '🎉', label: 'Confettis', badge: 'soiree' }, { id: '🔱', label: 'Trident du créateur', badge: 'createur' },
+    { id: '🐰', label: 'Oreilles de lapin', lvl: 4 }, { id: '🥷', label: 'Bandeau ninja', lvl: 7 }, { id: '😇', label: 'Auréole', lvl: 11 }, { id: '🤠', label: 'Chapeau de cowboy', lvl: 13 }, { id: '👑', label: 'Couronne', lvl: 25 },
+    { id: '🎉', label: 'Chapeau de fête', badge: 'soiree' }, { id: '🔱', label: 'Trident du créateur', badge: 'createur' },
   ],
   ring: [
     { id: '', label: 'Aucune', lvl: 1 }, { id: '#ffffff', label: 'Halo blanc', lvl: 5 }, { id: '#22d3ee', label: 'Néon', lvl: 8 },
@@ -82,6 +93,8 @@ export function sanitizeLook(want: Partial<Look>, level: number, badges: string[
     acc: pick('acc', want.acc, ''),
     ring: pick('ring', want.ring, ''),
     title: pick('title', want.title, 'recrue'),
+    pattern: pick('pattern', want.pattern, ''),
+    eyes: pick('eyes', want.eyes, ''),
     badge: badges.includes(String(want.badge)) ? String(want.badge) : '',
   };
 }
@@ -97,7 +110,7 @@ export function afterMatch(prev: { games: number; wins: number; stats: Stats; ba
 }
 
 /** Ensemble réservé au créateur de la plateforme (badge « createur », attribué uniquement à CREATOR_TWITCH vérifié). */
-export const CREATOR_LOOK: Look = { color: 'fx:holo', shape: 'hex', acc: '🔱', ring: 'fx:rainbow', title: 'createur', badge: '' };
+export const CREATOR_LOOK: Look = { color: 'fx:holo', shape: 'hex', acc: '🔱', ring: 'fx:rainbow', title: 'createur', badge: '', pattern: 'galaxie', eyes: 'etoiles' };
 
 /** Jeux où l'apparence choisie s'applique (aucun rôle caché, aucune couleur porteuse de sens). */
 export const COSMETIC_GAMES: Record<string, 'full' | 'accent'> = {

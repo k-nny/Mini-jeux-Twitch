@@ -115,7 +115,7 @@ export interface Match {
   startedAt: number;
   publicBuffer: { at: number; view: View }[];
   lastPublic?: View;
-  decor: Map<string, { prefix: string; color?: string; shape?: string; ring?: string; mode: 'full' | 'accent' | 'streamer' }>;
+  decor: Map<string, { prefix: string; color?: string; shape?: string; ring?: string; acc?: string; pattern?: string; eyes?: string; mode: 'full' | 'accent' | 'streamer' }>;
   clip: { at: number; view: View }[];
 }
 
@@ -287,7 +287,9 @@ export class Room {
       const x = e.id && d.get(e.id); if (!x) return e;
       const out = { ...e };
       if (x.prefix && out.label) out.label = `${x.prefix} ${out.label}`;
-      if (x.mode === 'full') { if (x.color) out.c = x.color; if (x.shape && x.shape !== 'circle') out.shape = x.shape; if (x.ring) out.ring = x.ring; }
+      // l'accessoire et le regard sont dessinés sur le personnage (plus d'émoji au-dessus du pseudo)
+      if (x.acc && x.mode !== 'streamer') out.acc = x.acc;
+      if (x.mode === 'full') { if (x.color) out.c = x.color; if (x.shape && x.shape !== 'circle') out.shape = x.shape; if (x.ring) out.ring = x.ring; if (x.pattern) out.pattern = x.pattern; if (x.eyes) out.eyes = x.eyes; }
       else if ((x.mode === 'accent' || x.mode === 'streamer') && x.ring && !out.ring) out.ring = x.ring;
       return out;
     };
@@ -310,7 +312,7 @@ export class Room {
       if (!mode) continue; // jeux à rôles cachés : aucune apparence ajoutée (elle trahirait les joueurs)
       const look = this.hub.lookOf?.(p.id);
       const supporterRing = isSupporter(mem) ? '#a78bfa' : undefined;
-      decor.set(p.id, { prefix: [icons, look?.acc].filter(Boolean).join(''), color: look?.color, shape: look?.shape, ring: look?.ring || supporterRing || (mem.creator ? '#fbbf24' : undefined), mode });
+      decor.set(p.id, { prefix: icons, acc: look?.acc || undefined, pattern: look?.pattern || undefined, eyes: look?.eyes || undefined, color: look?.color, shape: look?.shape, ring: look?.ring || supporterRing || (mem.creator ? '#fbbf24' : undefined), mode });
     }
     // jeux à rôles cachés : on n'ajoute que la couronne du streamer s'il est visible de tous… sauf si le jeu cache des identités
     if (!mode && HIDDEN_IDENTITY.has(this.gameId)) decor.clear();

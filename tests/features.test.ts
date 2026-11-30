@@ -77,13 +77,13 @@ describe('Progression : XP, niveaux, personnage, succès', () => {
   test('personnage enregistré puis appliqué en jeu (Arène) mais jamais dans un jeu à rôles cachés (Bal Masqué)', () => {
     const { P, room, vs } = roomWith('arene', 2);
     P.p.store.addXp(tokenOf(vs[0]), xpForLevel(10));
-    const r = vs[0].req('viewer.look', { look: { color: '#ec4899', shape: 'star', acc: '⭐', ring: '#22d3ee' } });
+    const r = vs[0].req('viewer.look', { look: { color: '#ec4899', shape: 'star', acc: '⭐', ring: '#22d3ee', pattern: 'etoiles', eyes: 'mignon' } });
     assert.equal(r.ok.look.shape, 'star');
     room.startMatch(); room.broadcastViews();
     const pub = room.decorate(room.computeView({ kind: 'public', id: '' }))!;
     const ents = (pub.widgets.find((w: any) => w.t === 'arena') as any).ents;
     const mine = ents.find((e: any) => e.id === 'v:' + tokenOf(vs[0]));
-    assert.equal(mine.c, '#ec4899'); assert.equal(mine.shape, 'star'); assert.match(mine.label, /^⭐ /);
+    assert.equal(mine.c, '#ec4899'); assert.equal(mine.shape, 'star'); assert.equal(mine.acc, '⭐'); assert.equal(mine.pattern, 'etoiles'); assert.equal(mine.eyes, 'mignon'); assert.ok(!mine.label.includes('⭐'), 'accessoire dessiné, plus en émoji');
     const host = ents.find((e: any) => e.id?.startsWith('p:'));
     assert.match(host.label, /^👑/); assert.equal(host.ring, '#fbbf24');
     // Bal Masqué : aucune marque visible
@@ -459,7 +459,7 @@ test('ensemble du créateur : réservé au compte Twitch vérifié du créateur,
   room.startMatch();
   const ents = (room.decorate(room.computeView({ kind: 'public', id: '' }))!.widgets.find((w: any) => w.t === 'arena') as any).ents;
   const me = ents.find((e: any) => e.id === 'v:' + tokenOf(vs[0]));
-  assert.equal(me.c, 'fx:holo'); assert.equal(me.shape, 'hex'); assert.equal(me.ring, 'fx:rainbow'); assert.match(me.label, /^🛠️🔱 /);
+  assert.equal(me.c, 'fx:holo'); assert.equal(me.shape, 'hex'); assert.equal(me.ring, 'fx:rainbow'); assert.match(me.label, /^🛠️ /); assert.equal(me.acc, '🔱');
   assert.equal(room.roomFor(vs[1] as any).lobby!.find((x: any) => x.creator)!.title, 'Créateur de Brouhaha');
   // s'il délie son compte Twitch, l'ensemble ne s'affiche plus
   P.p.store.unlinkTwitch(tokenOf(vs[0]));

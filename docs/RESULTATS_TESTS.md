@@ -84,6 +84,15 @@ Les deux autres suites navigateur ont été relancées après ces ajouts : `npm 
 - dessin à 60 images par seconde ;
 - aucune erreur JavaScript.
 
+## `npm run test:mobile` : 10 / 10 vérifications réussies (téléphone simulé, écran tactile)
+
+- Arène et Prop Hunt : joystick posé sur le jeu au pouce, déplacement réel, bouton d’action rond sur le jeu ;
+- Quiz : réponse au doigt ;
+- Synchro : gros bouton « Frapper » pleine largeur ;
+- aucune erreur JavaScript.
+
+Non vérifié : un vrai téléphone en main (iPhone et Android), la vibration, l’ergonomie sur un grand nombre de joueurs.
+
 ## Revue du gameplay des 32 jeux (novembre 2026)
 
 Chaque jeu a été joué jusqu’au bout de façon automatique : actions au hasard (3 et 8 joueurs), puis bots de niveau moyen (6 parties par jeu). Les 32 jeux se terminent sans erreur. Corrections faites :

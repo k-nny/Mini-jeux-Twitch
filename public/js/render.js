@@ -16,12 +16,12 @@ export function createGameView(container, opts) {
   head.append(title, timer);
   // plein écran (vrai plein écran du navigateur, ou plein écran « fenêtre » sur iPhone qui ne le permet pas)
   if (!opts.obs && !opts.compact) {
-    const fsBtn = h('button', { class: 'btn small ghost fs-btn', type: 'button', title: 'Plein écran (F)', 'aria-label': 'Plein écran' }, '⛶');
+    const fsBtn = h('button', { class: 'btn small ghost fs-btn', type: 'button', title: 'Plein écran (F)', 'aria-label': 'Plein écran' }, isTouch() ? '⛶ Plein écran' : '⛶');
     const isFs = () => root.classList.contains('fs');
     const setFs = async (on) => {
       if (on) { root.classList.add('fs'); document.body.classList.add('has-fs'); try { const de = document.documentElement; if (de.requestFullscreen && !document.fullscreenElement) await de.requestFullscreen({ navigationUI: 'hide' }); } catch {} /* tout le document : les notifications restent visibles */ }
       else { root.classList.remove('fs'); document.body.classList.remove('has-fs'); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch {} }
-      fsBtn.textContent = on ? '✕' : '⛶'; fsBtn.title = on ? 'Quitter le plein écran (Échap)' : 'Plein écran (F)';
+      fsBtn.textContent = on ? '✕' : isTouch() ? '⛶ Plein écran' : '⛶'; fsBtn.title = on ? 'Quitter le plein écran (Échap)' : 'Plein écran (F)';
     };
     fsBtn.onclick = () => setFs(!isFs());
     const onFsChange = () => { if (!document.fullscreenElement && isFs()) setFs(false); };
@@ -151,13 +151,24 @@ function arenaWidget(w0, act, opts) {
   const ku = (e) => { const k = MAP[e.code]; if (k) { pressed.delete(k); sendMove(); } };
   const blur = () => { pressed.clear(); sendMove(); };
   window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('blur', blur);
-  // joystick tactile
-  let jid = null;
-  const jmove = (t) => { const r = joy.getBoundingClientRect(); let dx = (t.clientX - (r.left + r.width / 2)) / (r.width / 2), dy = (t.clientY - (r.top + r.height / 2)) / (r.height / 2); const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } joy.firstChild.style.transform = `translate(${dx * r.width * 0.3}px, ${dy * r.width * 0.3}px)`; joyVec = { dx, dy }; sendMove(); };
-  joy.addEventListener('touchstart', (e) => { e.preventDefault(); jid = e.changedTouches[0].identifier; jmove(e.changedTouches[0]); }, { passive: false });
-  joy.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === jid) jmove(t); }, { passive: false });
-  const jend = (e) => { for (const t of e.changedTouches) if (t.identifier === jid) { jid = null; joyVec = { dx: 0, dy: 0 }; joy.firstChild.style.transform = ''; sendMove(); } };
-  joy.addEventListener('touchend', jend); joy.addEventListener('touchcancel', jend);
+  // ---- tactile : joystick flottant SUR le jeu + gros boutons d'action par-dessus ----
+  // Le pouce gauche pose le joystick où il veut (moitié gauche si le jeu se joue aussi au toucher,
+  // tout l'écran sinon). Les autres touchers restent des « clics » (tir, sélection…).
+  let jid = null, jorigin = null;
+  const JR = 56; // rayon du joystick en px
+  const inJoyZone = (t) => { if (!cur.move) return false; if (!cur.click) return true; const r = wrap.getBoundingClientRect(); return t.clientX - r.left < r.width * 0.5; };
+  const jplace = (x, y) => { const r = wrap.getBoundingClientRect(); joy.style.left = `${x - r.left - JR}px`; joy.style.top = `${y - r.top - JR}px`; joy.style.bottom = 'auto'; };
+  const jmove = (t) => { let dx = (t.clientX - jorigin.x) / JR, dy = (t.clientY - jorigin.y) / JR; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } if (l < 0.18) { dx = 0; dy = 0; } joy.firstChild.style.transform = `translate(${dx * JR * 0.6}px, ${dy * JR * 0.6}px)`; joyVec = { dx, dy }; sendMove(); };
+  const jreset = () => { jid = null; jorigin = null; joyVec = { dx: 0, dy: 0 }; joy.firstChild.style.transform = ''; joy.classList.remove('on'); joy.style.left = ''; joy.style.top = ''; joy.style.bottom = ''; sendMove(); };
+  wrap.addEventListener('touchstart', (e) => {
+    if (e.target.closest('.tkeys')) return;
+    for (const t of e.changedTouches) if (jid === null && inJoyZone(t)) { e.preventDefault(); jid = t.identifier; jorigin = { x: t.clientX, y: t.clientY }; jplace(t.clientX, t.clientY); joy.classList.add('on'); jmove(t); }
+  }, { passive: false });
+  wrap.addEventListener('touchmove', (e) => { for (const t of e.changedTouches) if (t.identifier === jid) { e.preventDefault(); jmove(t); } }, { passive: false });
+  const jend = (e) => { for (const t of e.changedTouches) if (t.identifier === jid) jreset(); };
+  wrap.addEventListener('touchend', jend); wrap.addEventListener('touchcancel', jend);
+  const tkeys = h('div', { class: 'tkeys' }); wrap.append(tkeys);
+  const buzz = () => { try { navigator.vibrate?.(12); } catch {} };
   cv.addEventListener('click', (e) => { if (!cur.click) return; const r = cv.getBoundingClientRect(); const x = vp.x + ((e.clientX - r.left) / r.width) * vp.w; const y = vp.y + ((e.clientY - r.top) / r.height) * vp.h; act({ type: cur.click, x: Math.round(x), y: Math.round(y) }); });
   const ro = new ResizeObserver(() => { sized = false; }); ro.observe(wrap);
   let keysSig = '';
@@ -197,7 +208,7 @@ function arenaWidget(w0, act, opts) {
     let viewW, viewH, cx, cy;
     let cam = w.cam;
     if (cam && camPrev && curSnap?.cam) cam = { ...cam, x: camPrev.x + (curSnap.cam.x - camPrev.x) * k, y: camPrev.y + (curSnap.cam.y - camPrev.y) * k, zoom: (camPrev.zoom || 1) + ((curSnap.cam.zoom || 1) - (camPrev.zoom || 1)) * k };
-    if (cam) { const z = cam.zoom || 1; viewW = Math.min(w.w, 1000 / z); viewH = Math.min(w.h, viewW * (isTouch() && innerWidth < 700 ? 0.95 : 0.62)); cx = Math.max(viewW / 2, Math.min(w.w - viewW / 2, cam.x)); cy = Math.max(viewH / 2, Math.min(w.h - viewH / 2, cam.y)); }
+    if (cam) { const z = cam.zoom || 1; const phone = isTouch() && Math.min(innerWidth, innerHeight) < 700; viewW = Math.min(w.w, (phone ? 640 : 1000) / z); /* téléphone : caméra plus proche, personnages plus gros */ viewH = Math.min(w.h, viewW * (isTouch() && innerWidth < 700 ? 0.95 : 0.62)); cx = Math.max(viewW / 2, Math.min(w.w - viewW / 2, cam.x)); cy = Math.max(viewH / 2, Math.min(w.h - viewH / 2, cam.y)); }
     else { viewW = w.w; viewH = w.h; cx = w.w / 2; cy = w.h / 2; }
     vp = { x: cx - viewW / 2, y: cy - viewH / 2, w: viewW, h: viewH };
     // hauteur disponible : tout ce qui reste sous le canevas en plein écran et sur OBS, 70 % de l'écran sinon
@@ -244,8 +255,10 @@ function arenaWidget(w0, act, opts) {
     snap(w);
     const wasMove = cur.move; cur = w; if (wasMove && !w.move) { pressed.clear(); joyVec = { dx: 0, dy: 0 }; lastSent = { dx: 0, dy: 0 }; }
     joy.style.display = w.move && isTouch() ? 'block' : 'none';
+    wrap.classList.toggle('can-click', !!w.click);
     const ks = JSON.stringify(w.keys || []);
-    if (ks !== keysSig) { keysSig = ks; keysBox.innerHTML = ''; for (const k of w.keys || []) keysBox.append(h('button', { class: 'btn small', onclick: () => act(k.action) }, h('span', { class: 'kbd' }, k.key.replace('Key', '').replace('ShiftLeft', 'Maj').replace('Space', 'Espace')), ' ', k.label)); if (w.move && !isTouch()) keysBox.append(h('span', { class: 'dim small' }, 'Déplacement : ZQSD / WASD / flèches')); if (w.click) keysBox.append(h('span', { class: 'dim small' }, 'Clic sur la carte pour agir')); }
+    if (ks !== keysSig) { keysSig = ks; keysBox.innerHTML = ''; tkeys.innerHTML = '';
+      if (isTouch()) { for (const k of w.keys || []) tkeys.append(h('button', { class: 'tkey', type: 'button', onpointerdown: (e) => { e.preventDefault(); buzz(); act(k.action); } }, k.label.replace(/\s*\(\d+ s\)$/, ''), /\(\d+ s\)$/.test(k.label) ? h('small', {}, k.label.match(/\((\d+) s\)$/)[1] + ' s') : null)); if (w.click) keysBox.append(h('span', { class: 'dim small' }, w.move ? 'Pouce gauche : se déplacer · touche la carte à droite pour agir' : 'Touche la carte pour agir')); else if (w.move) keysBox.append(h('span', { class: 'dim small' }, 'Pose le pouce n’importe où sur le jeu pour te déplacer')); return void (document.hidden && draw()); } for (const k of w.keys || []) keysBox.append(h('button', { class: 'btn small', onclick: () => act(k.action) }, h('span', { class: 'kbd' }, k.key.replace('Key', '').replace('ShiftLeft', 'Maj').replace('Space', 'Espace')), ' ', k.label)); if (w.move && !isTouch()) keysBox.append(h('span', { class: 'dim small' }, 'Déplacement : ZQSD / WASD / flèches')); if (w.click) keysBox.append(h('span', { class: 'dim small' }, 'Clic sur la carte pour agir')); }
     if (document.hidden) draw();
   } };
 }
@@ -253,13 +266,15 @@ function arenaWidget(w0, act, opts) {
 function rhythmWidget(w0, act) {
   const el = h('div', { class: 'w full rhythm' });
   const beats = h('div', { class: 'beats' });
-  const btn = h('button', { class: 'btn primary big' }, '🥁 Frapper (Espace)');
+  const btn = h('button', { class: 'btn primary big hit-btn' }, isTouch() ? '🥁 Frapper' : '🥁 Frapper (Espace)');
   const fb = h('div', { class: 'small muted' }, 'Frappe sur les cases pleines quand le cadre blanc passe dessus.');
   el.append(beats, h('div', { class: 'row' }, btn, fb));
   let cur = w0; let cells = []; let pat = ''; let raf = 0; let base = 0; const mine = new Map();
   const gameNow = () => cur.now + (performance.now() - base);
   const hit = () => { const t = gameNow(); act({ ...cur.action, at: Math.round(t) }); const bm = 60000 / cur.bpm; const b = Math.round((t - cur.start) / bm); const off = Math.abs(t - (cur.start + b * bm)); if (b >= 0 && b < 16) mine.set(b, cur.pattern[b] === 'x' && off <= 160 ? 'hit' : 'miss'); };
-  btn.addEventListener('click', hit);
+  // pointerdown : réagit dès que le doigt touche (le « click » arrive ~100 ms trop tard sur téléphone)
+  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); try { navigator.vibrate?.(8); } catch {} hit(); });
+  btn.addEventListener('keydown', (e) => { if (e.key === 'Enter') hit(); });
   const kd = (e) => { if (e.code === 'Space' && !typing()) { e.preventDefault(); if (!e.repeat) hit(); } };
   window.addEventListener('keydown', kd);
   const loop = () => { const bm = 60000 / cur.bpm; const b = Math.floor((gameNow() - cur.start + bm / 2) / bm); cells.forEach((c, i) => { c.classList.toggle('now', i === b); c.classList.toggle('hit', mine.get(i) === 'hit'); c.classList.toggle('miss', mine.get(i) === 'miss'); }); raf = requestAnimationFrame(loop); };

@@ -42,7 +42,7 @@
  {
   "test": "salle créée depuis le front séparé",
   "ok": true,
-  "detail": "http://localhost:4103/salle/K2JPPD/gestion"
+  "detail": "http://localhost:4103/salle/GGYKS8/gestion"
  },
  {
   "test": "liens générés sur le domaine du front",
@@ -152,7 +152,7 @@
  {
   "test": "écran OBS depuis le front séparé",
   "ok": true,
-  "detail": "http://localhost:4103/obs/kenny?k=_Y3iaqxcv6fN"
+  "detail": "http://localhost:4103/obs/kenny?k=-WOqwZmUSZRo"
  },
  {
   "test": "aucune erreur JavaScript",

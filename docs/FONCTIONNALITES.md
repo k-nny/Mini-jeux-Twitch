@@ -117,6 +117,20 @@
 - accueil avec une foule de personnages Brouhaha qui discutent (figée si « réduire les animations ») ;
 - cartes de jeu façon ticket, boutons qui s’enfoncent, notifications en bulles de dialogue, chrono et code de salle en étiquettes.
 
+**Personnages (skins v2)** : tout est dessiné sur le personnage, plus d’émoji posé au-dessus du pseudo.
+- 19 accessoires dessinés (casquette, haut-de-forme, lunettes, casque audio, oreilles de chat ou de lapin, diadème, cornes et ailes de dragon, flamme, lauriers, chapeau d’explorateur, de fête ou de cowboy, bandeau ninja, auréole, couronne, trident du créateur…), certains animés ;
+- 10 motifs (rayures, pois, coucher de soleil, damier, constellation, zèbre, galaxie, flammes, plaqué or…) ;
+- 9 regards (joyeux, déterminé, endormi, mignon, clin d’œil, étoiles, visière robot, amoureux…) ;
+- les auras deviennent un halo avec des étincelles en orbite ;
+- « Mon perso » montre un aperçu animé et chaque choix en vignette sur ton propre personnage. Les anciens choix sont conservés.
+
+**Téléphone** :
+- joystick posé directement sur le jeu, là où le pouce touche (moitié gauche si le jeu se joue aussi au toucher) ;
+- boutons d’action ronds sur le jeu (Sprint, Narguer, Accélérer…), avec vibration ;
+- caméra plus proche, personnages plus gros ;
+- « Frapper » de Synchro en gros bouton qui réagit dès le contact du doigt ;
+- cibles tactiles d’au moins 44 px et bouton « Plein écran » bien visible.
+
 **Graphismes des jeux en arène** (12 jeux) : vrais dessins au lieu de formes simples.
 - Personnages avec ombre, reflet, yeux qui suivent le mouvement, clignements, et un accessoire selon le rôle : chapeau du chasseur, casquette du gardien, masque du voleur, cornes des monstres, couronne du streamer…
 - Objets dessinés : tonneau, caisse, plante, lampe, chaise, vase, pièce, gemme, tour, bille, bûche, abri, seringue, statue…
