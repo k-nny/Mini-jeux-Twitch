@@ -1,3 +1,4 @@
+import { mountCrowd } from './crowd.js';
 import { h, esc, toast, errToast, modal, copyField, setTitle, fmtDate } from './ui.js';
 import { connect, on, request, session, setSecret, whenReady, leave, apiUrl, useToken } from './net.js';
 import { roomPage, obsPage } from './room.js';
@@ -64,7 +65,7 @@ async function route() {
   app.innerHTML = '';
   let m;
   try {
-    if (p === '/') return home();
+    if (p === '/') { cleanup = await home(); return; }
     if (p === '/jeux') return library();
     if ((m = p.match(/^\/jeux\/([a-z0-9-]+)$/))) return gamePage(m[1]);
     if (p === '/creer') return createPage(q.get('jeu'));
@@ -111,26 +112,31 @@ async function ensureProfile(container, onReady) {
 async function home() {
   setTitle('');
   const st = await fetch(apiUrl('/api/stats')).then((r) => r.json()).catch(() => ({}));
+  const crowd = h('div', { class: 'crowd', role: 'img', 'aria-label': 'Des joueurs Brouhaha qui discutent dans une salle' });
+  const rooms = st.rooms ?? st.openRooms ?? 0, online = st.capacity?.connected ?? 0;
   app.append(
     h('section', { class: 'hero' },
-      h('span', { class: 'tag ok' }, '100 % gratuit · open source · dans le navigateur'),
-      h('h1', { style: 'margin-top:12px' }, 'Joue avec ta communauté, pas devant elle.'),
-      h('p', {}, '32 jeux multijoueurs conçus pour le stream : casses, procès, sièges, bals masqués… Tes viewers rejoignent avec un code, tu gardes tes informations secrètes sur ton écran, et OBS capture une version publique propre.'),
-      h('div', { class: 'row', style: 'margin-top:18px' }, h('a', { class: 'btn primary big', href: '/creer', 'data-link': true }, '🎬 Créer une partie'), h('a', { class: 'btn big', href: '/rejoindre', 'data-link': true }, '🎟️ Rejoindre avec un code'), h('a', { class: 'btn big ghost', href: '/jeux', 'data-link': true }, 'Voir les 32 jeux')),
-      h('div', { class: 'stat-row' }, h('div', { class: 'stat' }, h('b', {}, String(GAMES.length)), h('span', {}, 'jeux jouables')), h('div', { class: 'stat' }, h('b', {}, String(st.matches ?? 0)), h('span', {}, 'parties jouées ici')), h('div', { class: 'stat' }, h('b', {}, `${st.capacity?.connected ?? 0}/${st.capacity?.limit ?? 50}`), h('span', {}, 'connexions en ce moment')), h('div', { class: 'stat' }, h('b', {}, String(st.rooms ?? 0)), h('span', {}, 'salles ouvertes')))),
-    h('h2', {}, 'Les plus appréciés'),
-    h('div', { class: 'grid cols-3' }, GAMES.slice(0, 6).map(gameCard)),
+      h('div', {},
+        h('h1', {}, 'Joue avec ta communauté, pas devant elle.'),
+        h('p', {}, '32 jeux multijoueurs pensés pour le stream : casses, procès, bals masqués, quiz… Tes viewers rejoignent avec un code depuis leur téléphone, tu gardes tes secrets sur ton écran, et OBS capture une version publique propre.'),
+        h('div', { class: 'row', style: 'margin-top:22px' }, h('a', { class: 'btn primary big', href: '/creer', 'data-link': true }, 'Créer une partie'), h('a', { class: 'btn big', href: '/rejoindre', 'data-link': true }, 'Rejoindre avec un code')),
+        h('div', { class: 'hero-note' }, 'Gratuit, sans téléchargement, sans compte obligatoire.'),
+        h('div', { class: 'live-line' }, online ? `${online} personne${online > 1 ? 's' : ''} connectée${online > 1 ? 's' : ''}${rooms ? `, ${rooms} salle${rooms > 1 ? 's' : ''} ouverte${rooms > 1 ? 's' : ''}` : ''} en ce moment` : `${st.matches ?? 0} partie${(st.matches ?? 0) > 1 ? 's' : ''} jouée${(st.matches ?? 0) > 1 ? 's' : ''} ici`)),
+      crowd),
+    h('div', { class: 'row spread', style: 'margin-top:34px' }, h('h2', { style: 'margin:0' }, 'Les plus joués'), h('a', { class: 'btn ghost', href: '/jeux', 'data-link': true }, 'Voir les 32 jeux')),
+    h('div', { class: 'grid cols-3', style: 'margin-top:14px' }, GAMES.slice(0, 6).map(gameCard)),
     h('h2', {}, 'Pensé pour le streaming'),
-    h('div', { class: 'grid cols-3' },
-      feature('🖥️', 'Trois écrans', 'Gestion, jeu privé du streamer, écran public pour OBS. Le serveur n’envoie jamais une information secrète à un écran qui n’y a pas droit.'),
+    h('div', { class: 'features' },
+      feature('🖥️', 'Trois écrans', 'Gestion, jeu privé du streamer, écran public pour OBS. Une information secrète n’est jamais envoyée à un écran qui n’y a pas droit.'),
       feature('🤝', 'Collaborations', 'Invite d’autres streamers comme co-hôtes, règle leurs permissions, et réunis plusieurs communautés dans la même partie.'),
-      feature('💬', 'Chat Twitch intégré', 'Le chat vote les événements et parie avec !vote et !parie, sans compte développeur ni coût.'),
-      feature('📱', 'Mobile et sans micro', 'Joystick tactile, messages rapides et pings : tout se joue sans téléchargement ni micro.'),
-      feature('🎓', 'Tutoriels', 'Chaque jeu a sa page « Comment jouer ? » et un tutoriel viewer de 30 secondes, passable.'),
+      feature('💬', 'Chat Twitch intégré', 'Le chat vote les événements et parie avec !vote et !parie. Les gagnants sont annoncés dans ton chat.'),
+      feature('📱', 'Mobile et sans micro', 'Joystick tactile, messages rapides et pings : tout se joue sans téléchargement. Vocal par proximité en option.'),
+      feature('🎓', 'Tutoriels', 'Chaque jeu a sa page « Comment jouer ? », une vidéo de démo et un tutoriel viewer de 30 secondes.'),
       feature('🛡️', 'Modération', 'Modérateurs délégués, exclusion, bannissement, sourdine, filtre de pseudos, file d’attente.')),
-    h('footer', { class: 'foot' }, 'Brouhaha — plateforme auto-hébergée. ', h('a', { href: '/docs', 'data-link': true }, 'Guides'), ' · ', h('a', { href: '/docs/technique', 'data-link': true }, 'Documentation technique')));
+    h('footer', { class: 'foot' }, 'Brouhaha, plateforme de jeux pour streamers. ', h('a', { href: '/docs', 'data-link': true }, 'Guides'), ' · ', h('a', { href: '/docs/technique', 'data-link': true }, 'Documentation technique')));
+  return mountCrowd(crowd);
 }
-const feature = (ic, t, d) => h('div', { class: 'card feature' }, h('span', { class: 'ic' }, ic), h('h3', {}, t), h('p', { class: 'muted small' }, d));
+const feature = (ic, t, d) => h('div', { class: 'feature' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), h('h3', {}, t), h('p', { class: 'muted small' }, d));
 
 function library() {
   setTitle('Jeux');
@@ -190,7 +196,7 @@ function createPage(preset) {
 
 function joinPage() {
   setTitle('Rejoindre');
-  const code = h('input', { placeholder: 'ABC123', maxlength: 6, style: 'font-size:28px;letter-spacing:.2em;text-transform:uppercase;text-align:center;font-family:ui-monospace,monospace' });
+  const code = h('input', { placeholder: 'ABC123', maxlength: 6, style: 'font-size:28px;letter-spacing:.2em;text-transform:uppercase;text-align:center;font-family:var(--display);font-weight:800' });
   app.append(h('div', { class: 'card grid', style: 'max-width:460px;margin:40px auto;text-align:center' }, h('h1', {}, 'Rejoindre une salle'), h('p', { class: 'muted' }, 'Entre le code affiché sur le stream.'),
     h('form', { class: 'grid', onsubmit: (e) => { e.preventDefault(); const c = code.value.trim().toUpperCase(); if (/^[A-Z0-9]{6}$/.test(c)) navigate(`/salle/${c}`); else toast('Le code fait 6 caractères.', true); } }, code, h('button', { class: 'btn primary big', type: 'submit' }, 'Entrer'))));
   code.focus();

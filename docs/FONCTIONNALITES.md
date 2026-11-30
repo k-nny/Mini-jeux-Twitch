@@ -110,6 +110,13 @@
 - Ils ont une stratégie adaptée en Arène, Sumo, Contagion, Ascension et Tempête.
 - Toujours signalés par 🤖, sans XP ni classement, sans consommer de connexion.
 
+**Identité visuelle (v3, « plateau de jeu télé »)** :
+- palette Coulisses (fond aubergine), Plateau (surfaces), Craie (texte), Bonbon (actions), Tribune (mise en avant), Menthe (réussite) ;
+- polices libres hébergées sur le site (aucun appel externe) : Bricolage Grotesque pour les titres et boutons, Atkinson Hyperlegible pour le texte, très lisible même compressé par le stream (licences OFL dans `public/fonts/`) ;
+- nouveau logo : deux bulles de chat qui se coupent la parole ;
+- accueil avec une foule de personnages Brouhaha qui discutent (figée si « réduire les animations ») ;
+- cartes de jeu façon ticket, boutons qui s’enfoncent, notifications en bulles de dialogue, chrono et code de salle en étiquettes.
+
 **Graphismes des jeux en arène** (12 jeux) : vrais dessins au lieu de formes simples.
 - Personnages avec ombre, reflet, yeux qui suivent le mouvement, clignements, et un accessoire selon le rôle : chapeau du chasseur, casquette du gardien, masque du voleur, cornes des monstres, couronne du streamer…
 - Objets dessinés : tonneau, caisse, plante, lampe, chaise, vase, pièce, gemme, tour, bille, bûche, abri, seringue, statue…

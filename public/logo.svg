@@ -1,14 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 80">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
-    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#f472b6"/></linearGradient>
-    <linearGradient id="txt" gradientUnits="userSpaceOnUse" x1="178" y1="0" x2="268" y2="0"><stop offset="0" stop-color="#a78bfa"/><stop offset=".55" stop-color="#f472b6"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
-  </defs>
   <g transform="translate(8 8)">
-    <rect width="64" height="64" rx="15" fill="url(#bg)"/>
-    <path d="M32 9.5c12.7 0 22.5 9.6 22.5 21.5S44.7 52.5 32 52.5c-3.1 0-6-.5-8.7-1.5L13 55l3-9.2C12 42 9.5 36.8 9.5 31 9.5 19.1 19.3 9.5 32 9.5z" fill="#fff"/>
-    <circle cx="32" cy="31" r="12.5" fill="none" stroke="url(#ring)" stroke-width="5"/>
-    <path d="M32 23.5l2.3 5.2 5.2 2.3-5.2 2.3-2.3 5.2-2.3-5.2-5.2-2.3 5.2-2.3z" fill="#f472b6"/>
+    <rect width="64" height="64" rx="16" fill="#ff4f8b"/>
+    <path d="M38 13c8.8 0 16 6 16 13.5 0 4.3-2.3 8.1-6 10.6l1.6 6.4-6.9-4.1c-1.5.4-3.1.6-4.7.6-8.8 0-16-6-16-13.5S29.2 13 38 13z" fill="#ffc928"/>
+    <path d="M25 23c9.4 0 17 6.5 17 14.5S34.4 52 25 52c-1.9 0-3.7-.3-5.4-.8L11 55.5l2.6-7.6C10.2 45.3 8 41.6 8 37.5 8 29.5 15.6 23 25 23z" fill="#fff3df" stroke="#120f24" stroke-width="2.5"/>
+    <circle cx="18" cy="37.5" r="3" fill="#120f24"/><circle cx="25" cy="37.5" r="3" fill="#120f24"/><circle cx="32" cy="37.5" r="3" fill="#120f24"/>
   </g>
-  <text x="88" y="53" font-family="Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="38" font-weight="800" letter-spacing="-1"><tspan fill="#e8eaf2">Brou</tspan><tspan fill="url(#txt)">haha</tspan></text>
+  <text x="88" y="53" font-family="'Bricolage Grotesque', 'Arial Black', sans-serif" font-size="40" font-weight="800" letter-spacing="-1.5"><tspan fill="#fff3df">Brou</tspan><tspan fill="#ff4f8b">haha</tspan></text>
 </svg>
